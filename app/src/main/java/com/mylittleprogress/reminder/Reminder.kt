@@ -11,6 +11,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mylittleprogress.MainActivity
+import com.mylittleprogress.Motivation
 import com.mylittleprogress.data.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +21,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Pengaturan pengingat: mati secara bawaan, jam awal 20.00. */
+// Pengaturan pengingat: mati secara bawaan, jam awal 20.00.
 object ReminderSettings {
     private fun prefs(c: Context) =
         c.applicationContext.getSharedPreferences("reminder_prefs", Context.MODE_PRIVATE)
@@ -50,7 +51,7 @@ object ReminderScheduler {
     private fun alarmManager(context: Context) =
         context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    /** Menjadwalkan pengingat berikutnya (hari ini bila jamnya belum lewat, kalau tidak besok). */
+    // Menjadwalkan pengingat berikutnya (hari ini bila jamnya belum lewat, kalau tidak besok).
     fun schedule(context: Context) {
         val app = context.applicationContext
         val now = LocalDateTime.now()
@@ -88,7 +89,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 val left = habits.count { !it.doneToday }
                 if (left > 0) showNotification(app, left)
             } catch (_: Exception) {
-                // Pengingat boleh dilewati sekali; jangan sampai crash.
+                // Pengingat boleh dilewati sekali, jangan sampai crash.
             } finally {
                 pending.finish()
             }
@@ -113,10 +114,15 @@ class ReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val mainText = "Masih ada $left kebiasaan yang belum dicentang hari ini."
+        val quote = Motivation.quote(Motivation.DayMood.REMINDER, LocalDate.now())
+        val fullText = mainText + System.lineSeparator() + quote
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("My Little Progress")
-            .setContentText("Masih ada $left kebiasaan yang belum dicentang hari ini.")
+            .setContentText(mainText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(fullText))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -130,7 +136,7 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** Menjadwalkan ulang setelah HP menyala lagi atau aplikasi diperbarui (alarm ikut terhapus). */
+// Menjadwalkan ulang setelah HP menyala lagi atau aplikasi diperbarui (alarm ikut terhapus).
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
