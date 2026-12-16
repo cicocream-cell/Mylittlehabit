@@ -19,7 +19,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -30,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mylittleprogress.NoteViewModel
-import com.mylittleprogress.data.DayNoteEntity
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -39,11 +37,14 @@ import java.util.Locale
 fun NoteCard(modifier: Modifier = Modifier) {
     val vm: NoteViewModel = viewModel()
     val date = LocalDate.now().toString()
-    val noteFlow = remember(date) { vm.noteFor(date) }
-    val saved by noteFlow.collectAsStateWithLifecycle(initialValue = null)
-    val recent by vm.recent.collectAsStateWithLifecycle()
+    val notes by vm.notes.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
-    val savedText = saved ?: ""
+    val savedText = notes[date] ?: ""
+    val older = notes.entries
+        .filter { it.key != date }
+        .sortedByDescending { it.key }
+        .take(5)
+        .map { Pair(it.key, it.value) }
 
     Card(
         modifier = modifier
@@ -64,9 +65,8 @@ fun NoteCard(modifier: Modifier = Modifier) {
 
     if (open) {
         NoteDialog(
-            date = date,
             savedText = savedText,
-            recent = recent,
+            older = older,
             onSave = { vm.save(date, it) },
             onClose = { open = false }
         )
@@ -75,15 +75,13 @@ fun NoteCard(modifier: Modifier = Modifier) {
 
 @Composable
 private fun NoteDialog(
-    date: String,
     savedText: String,
-    recent: List<DayNoteEntity>,
+    older: List<Pair<String, String>>,
     onSave: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    var draft by rememberSaveable(savedText) { mutableStateOf(savedText) }
+    var draft by rememberSaveable { mutableStateOf(savedText) }
     val format = DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("id-ID"))
-    val older = recent.filter { it.date != date }.take(5)
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -103,14 +101,14 @@ private fun NoteDialog(
                 if (older.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
                     Text("Catatan sebelumnya", fontWeight = FontWeight.Bold)
-                    older.forEach { n ->
+                    older.forEach { item ->
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            LocalDate.parse(n.date).format(format),
+                            LocalDate.parse(item.first).format(format),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        Text(n.text)
+                        Text(item.second)
                     }
                 }
             }
