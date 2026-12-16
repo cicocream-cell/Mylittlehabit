@@ -53,12 +53,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mylittleprogress.DayCell
 import com.mylittleprogress.HabitViewModel
 import com.mylittleprogress.Period
 import com.mylittleprogress.ProgressState
+import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.HabitWithToday
 import java.time.LocalDate
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -171,6 +173,8 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     val streaks by vm.streaks.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
+    var noteText by rememberSaveable { mutableStateOf("") }
+    var addMask by rememberSaveable { mutableIntStateOf(ALL_DAYS) }
     var toDelete by remember { mutableStateOf<HabitWithToday?>(null) }
     var toEdit by remember { mutableStateOf<HabitWithToday?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -178,9 +182,11 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     val closeAdd = {
         adding = false
         text = ""
+        noteText = ""
+        addMask = ALL_DAYS
         vm.clearError()
     }
-    val submit = { vm.addHabit(text) { closeAdd() } }
+    val submit = { vm.addHabit(text, daysMask = addMask, note = noteText) { closeAdd() } }
 
     Box(modifier) {
         LazyColumn(
@@ -238,21 +244,40 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             onDismissRequest = { closeAdd() },
             title = { Text("Kebiasaan baru") },
             text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = {
-                        text = it.take(40)
-                        vm.clearError()
-                    },
-                    singleLine = true,
-                    isError = error != null,
-                    supportingText = error?.let { { Text(it) } },
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { submit() })
-                )
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = {
+                            text = it.take(40)
+                            vm.clearError()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Nama kebiasaan") },
+                        singleLine = true,
+                        isError = error != null,
+                        supportingText = error?.let { { Text(it) } },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Next
+                        )
+                    )
+                    OutlinedTextField(
+                        value = noteText,
+                        onValueChange = { noteText = it.take(200) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Catatan (opsional)") },
+                        minLines = 2,
+                        maxLines = 4,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences
+                        )
+                    )
+                    Text("Hari", style = MaterialTheme.typography.labelLarge)
+                    DayPicker(mask = addMask, onChange = { addMask = it })
+                }
             },
             confirmButton = { TextButton(onClick = { submit() }) { Text("Tambah") } },
             dismissButton = { TextButton(onClick = { closeAdd() }) { Text("Batal") } }
@@ -261,31 +286,52 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
 
     toEdit?.let { habit ->
         var newName by remember(habit.id) { mutableStateOf(habit.name) }
+        var newNote by remember(habit.id) { mutableStateOf(habit.note) }
+        var newMask by remember(habit.id) { mutableIntStateOf(habit.daysMask) }
         val editError by vm.editError.collectAsStateWithLifecycle()
-        val save = { vm.renameHabit(habit.id, newName) { toEdit = null } }
+        val save = { vm.editHabit(habit.id, newName, newNote, newMask) { toEdit = null } }
 
         AlertDialog(
             onDismissRequest = {
                 toEdit = null
                 vm.clearEditError()
             },
-            title = { Text("Ubah nama kebiasaan") },
+            title = { Text("Ubah kebiasaan") },
             text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = {
-                        newName = it.take(40)
-                        vm.clearEditError()
-                    },
-                    singleLine = true,
-                    isError = editError != null,
-                    supportingText = editError?.let { { Text(it) } },
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { save() })
-                )
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = {
+                            newName = it.take(40)
+                            vm.clearEditError()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Nama kebiasaan") },
+                        singleLine = true,
+                        isError = editError != null,
+                        supportingText = editError?.let { { Text(it) } },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Next
+                        )
+                    )
+                    OutlinedTextField(
+                        value = newNote,
+                        onValueChange = { newNote = it.take(200) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Catatan (opsional)") },
+                        minLines = 2,
+                        maxLines = 4,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences
+                        )
+                    )
+                    Text("Hari", style = MaterialTheme.typography.labelLarge)
+                    DayPicker(mask = newMask, onChange = { newMask = it })
+                }
             },
             confirmButton = {
                 TextButton(onClick = { save() }) { Text("Simpan") }
@@ -352,6 +398,22 @@ private fun HabitRow(
                         "Streak $streak hari",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                daysLabel(habit.daysMask)?.let { label ->
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (habit.note.isNotBlank()) {
+                    Text(
+                        habit.note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -596,7 +658,7 @@ private fun HabitStatsCard(s: ProgressState) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Per kebiasaan", fontWeight = FontWeight.Bold)
             if (s.habitStats.isEmpty()) {
-                                Text("Belum ada kebiasaan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Belum ada kebiasaan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             s.habitStats.forEach { h ->
                 val ratio: Float = if (h.daysElapsed > 0) {
@@ -617,5 +679,58 @@ private fun HabitStatsCard(s: ProgressState) {
                 }
             }
         }
+    }
+}
+
+// Teks jadwal, mis. "Sen · Rab · Jum". Null bila setiap hari.
+private fun daysLabel(mask: Int): String? {
+    if ((mask and ALL_DAYS) == ALL_DAYS) return null
+    return dayLabels
+        .filterIndexed { i, _ -> (mask and (1 shl i)) != 0 }
+        .joinToString(" \u00B7 ")
+}
+
+// Pemilih hari: 7 tombol, minimal satu hari harus terpilih.
+@Composable
+private fun DayPicker(mask: Int, onChange: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (i in 0..3) DayToggle(i, mask, onChange, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (i in 4..6) DayToggle(i, mask, onChange, Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun DayToggle(index: Int, mask: Int, onChange: (Int) -> Unit, modifier: Modifier) {
+    val selected = (mask and (1 shl index)) != 0
+    val label = dayLabels[index]
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant,
+                RoundedCornerShape(10.dp)
+            )
+            .clickable {
+                val next = mask xor (1 shl index)
+                if (next != 0) onChange(next)
+            }
+            .semantics {
+                contentDescription = if (selected) "$label, dipilih" else "$label, tidak dipilih"
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
