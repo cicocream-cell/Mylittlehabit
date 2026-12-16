@@ -61,14 +61,25 @@ import com.mylittleprogress.Period
 import com.mylittleprogress.ProgressState
 import com.mylittleprogress.data.HabitWithToday
 import java.time.LocalDate
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 private val Track: Color
     @Composable get() = MaterialTheme.colorScheme.surfaceVariant
 private val dayLabels = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HabitScreen(vm: HabitViewModel) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val pager = rememberPagerState(pageCount = { 3 })
+    val scope = rememberCoroutineScope()
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { inner ->
         Column(
@@ -85,28 +96,70 @@ fun HabitScreen(vm: HabitViewModel) {
                     fontWeight = FontWeight.Bold
                 )
             )
-            Text(
-                "Small steps, meaningful progress.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
             TabRow(
-                selectedTabIndex = tab,
+                selectedTabIndex = pager.currentPage,
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.primary
             ) {
-                listOf("Hari ini", "Minggu", "Bulan").forEachIndexed { i, label ->
-                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+                listOf("Hari ini", "Progres", "Atur").forEachIndexed { i, label ->
+                    Tab(
+                        selected = pager.currentPage == i,
+                        onClick = { scope.launch { pager.animateScrollToPage(i) } },
+                        text = { Text(label) }
+                    )
                 }
             }
 
-            when (tab) {
-                0 -> TodayTab(vm, Modifier.weight(1f))
-                1 -> ProgressTab(vm, Period.WEEK, Modifier.weight(1f))
-                else -> ProgressTab(vm, Period.MONTH, Modifier.weight(1f))
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.weight(1f),
+                pageSpacing = 20.dp
+            ) { page ->
+                when (page) {
+                    0 -> TodayTab(vm, Modifier.fillMaxSize())
+                    1 -> ProgressPage(vm, Modifier.fillMaxSize())
+                    else -> SettingsTab(Modifier.fillMaxSize())
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ProgressPage(vm: HabitViewModel, modifier: Modifier = Modifier) {
+    var monthly by rememberSaveable { mutableStateOf(false) }
+
+    Column(modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            listOf(false to "Minggu", true to "Bulan").forEach { (value, label) ->
+                TextButton(onClick = { monthly = value }) {
+                    Text(
+                        label,
+                        fontWeight = if (monthly == value) FontWeight.Bold else FontWeight.Normal,
+                        color = if (monthly == value) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        ProgressTab(vm, if (monthly) Period.MONTH else Period.WEEK, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun SettingsTab(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        ReminderCard()
     }
 }
 
@@ -120,68 +173,44 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     var text by rememberSaveable { mutableStateOf("") }
     var toDelete by remember { mutableStateOf<HabitWithToday?>(null) }
     var toEdit by remember { mutableStateOf<HabitWithToday?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
 
-    val submit = { vm.addHabit(text) { text = "" } }
+    val closeAdd = {
+        adding = false
+        text = ""
+        vm.clearError()
+    }
+    val submit = { vm.addHabit(text) { closeAdd() } }
 
-    Column(modifier) {
-        if (habits.isNotEmpty()) {
-            Text(
-                "${habits.count { it.doneToday }} dari ${habits.size} selesai hari ini",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
-            )
-        } else {
-            Spacer(Modifier.height(16.dp))
-        }
-
-        Row(verticalAlignment = Alignment.Top) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = {
-                    text = it.take(40)
-                    vm.clearError()
-                },
-                modifier = Modifier.weight(1f),
-                label = { Text("Kebiasaan baru") },
-                singleLine = true,
-                isError = error != null,
-                supportingText = error?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(onDone = { submit() })
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = { submit() },
-                modifier = Modifier.padding(top = 8.dp)
-            ) { Text("Tambah") }
-        }
-
-        MotivationCard(
-            done = habits.count { it.doneToday },
-            total = habits.size,
-            modifier = Modifier.padding(top = 12.dp)
-        )
-        ReminderCard(Modifier.padding(top = 12.dp))
-
-        if (habits.isEmpty()) {
-            Text(
-                "Belum ada kebiasaan. Tulis satu di atas, mulai dari yang kecil.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 24.dp)
-            )
-        }
-
+    Box(modifier) {
         LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .padding(top = 8.dp),
-            contentPadding = PaddingValues(bottom = 16.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item {
+                MotivationCard(
+                    done = habits.count { it.doneToday },
+                    total = habits.size,
+                    modifier = Modifier
+                )
+            }
+            if (habits.isEmpty()) {
+                item {
+                    Text(
+                        "Belum ada kebiasaan. Ketuk Tambah, mulai dari yang kecil.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                item {
+                    Text(
+                        "${habits.count { it.doneToday }} dari ${habits.size} selesai hari ini",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
             items(habits, key = { it.id }) { habit ->
                 HabitRow(
                     habit = habit,
@@ -195,6 +224,39 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                 )
             }
         }
+
+        ExtendedFloatingActionButton(
+            onClick = { adding = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(bottom = 16.dp)
+        ) { Text("+ Tambah") }
+    }
+
+    if (adding) {
+        AlertDialog(
+            onDismissRequest = { closeAdd() },
+            title = { Text("Kebiasaan baru") },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it.take(40)
+                        vm.clearError()
+                    },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submit() })
+                )
+            },
+            confirmButton = { TextButton(onClick = { submit() }) { Text("Tambah") } },
+            dismissButton = { TextButton(onClick = { closeAdd() }) { Text("Batal") } }
+        )
     }
 
     toEdit?.let { habit ->
@@ -293,16 +355,30 @@ private fun HabitRow(
                     )
                 }
             }
-            TextButton(
-                onClick = onEdit,
-                modifier = Modifier.semantics { contentDescription = "Ubah ${habit.name}" },
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-            ) { Text("Ubah") }
-            TextButton(
-                onClick = onDelete,
-                modifier = Modifier.semantics { contentDescription = "Hapus ${habit.name}" },
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            ) { Text("Hapus") }
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                TextButton(
+                    onClick = { menu = true },
+                    modifier = Modifier.semantics { contentDescription = "Menu ${habit.name}" },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                ) { Text("\u22EE") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Ubah") },
+                        onClick = {
+                            menu = false
+                            onEdit()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            menu = false
+                            onDelete()
+                        }
+                    )
+                }
+            }
         }
     }
 }
