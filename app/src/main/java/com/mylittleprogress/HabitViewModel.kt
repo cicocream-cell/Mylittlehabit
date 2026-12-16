@@ -23,9 +23,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.DayOfWeek
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
@@ -73,6 +75,27 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { dao.observeHabits(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // ---- Streak ----
+
+    /** habitId -> jumlah hari berturut-turut. */
+    val streaks: StateFlow<Map<Long, Int>> =
+        combine(today, dao.observeAllCompletions()) { t, all ->
+            val now = LocalDate.parse(t)
+            all.groupBy { it.habitId }
+                .mapValues { (_, rows) -> streakOf(rows.map { it.date }.toSet(), now) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Hitung mundur dari hari ini; bila hari ini belum dicentang, mulai dari kemarin. */
+    private fun streakOf(dates: Set<String>, today: LocalDate): Int {
+        var day = if (today.toString() in dates) today else today.minusDays(1)
+        var count = 0
+        while (day.toString() in dates) {
+            count++
+            day = day.minusDays(1)
+        }
+        return count
+    }
+
     // ---- Progres mingguan / bulanan ----
 
     private val period = MutableStateFlow(Period.WEEK)
@@ -87,10 +110,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                 val (start, end) = rangeFor(p, o, todayDate)
                 combine(
                     dao.observeDayCounts(start.toString(), end.toString()),
-                    dao.observeHabitDays(start.toString(), end.toString()),
-                    dao.observeHabitCount()
-                ) { counts, habitDays, habitCount ->
-                    buildProgress(p, o, todayDate, start, end, counts, habitDays, habitCount)
+                    dao.observeHabitDays(start.toString(), end.toString())
+                ) { counts, habitDays ->
+                    buildProgress(p, o, todayDate, start, end, counts, habitDays)
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -126,22 +148,35 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         start: LocalDate,
         end: LocalDate,
         counts: List<DayCount>,
-        habitDays: List<HabitDays>,
-        habitCount: Int
+        habitDays: List<HabitDays>
     ): ProgressState {
+        val zone = ZoneId.systemDefault()
+        val createdDates = habitDays.map {
+            Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate()
+        }
+
         val doneByDate = counts.associate { it.date to it.total }
         val last = if (end.isAfter(t)) t else end
-        val elapsed = (ChronoUnit.DAYS.between(start, last) + 1).toInt()
         val length = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
 
+        // Jumlah kebiasaan per hari = yang sudah dibuat pada atau sebelum hari itu.
         val cells = (0 until length).map { i ->
             val d = start.plusDays(i.toLong())
+            val total = createdDates.count { !it.isAfter(d) }
             DayCell(
                 date = d,
-                done = minOf(doneByDate[d.toString()] ?: 0, habitCount),
-                total = habitCount,
+                done = minOf(doneByDate[d.toString()] ?: 0, total),
+                total = total,
                 isFuture = d.isAfter(t)
             )
+        }
+
+        // Hari berlalu per kebiasaan dihitung sejak ia dibuat, bukan sejak awal periode.
+        val stats = habitDays.mapIndexedNotNull { index, h ->
+            val from = maxOf(start, createdDates[index])
+            val elapsed = if (from.isAfter(last)) 0
+            else (ChronoUnit.DAYS.between(from, last) + 1).toInt()
+            if (elapsed == 0) null else HabitStat(h.name, h.days, elapsed)
         }
 
         val title = when (p) {
@@ -158,9 +193,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             title = title,
             canGoNext = o < 0,
             cells = cells,
-            habitStats = habitDays.map { HabitStat(it.name, it.days, elapsed) },
+            habitStats = stats,
             doneTotal = cells.filter { !it.isFuture }.sumOf { it.done },
-            possibleTotal = habitCount * elapsed
+            possibleTotal = stats.sumOf { it.daysElapsed }
         )
     }
 
