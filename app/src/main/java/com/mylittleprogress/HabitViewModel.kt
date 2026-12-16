@@ -236,7 +236,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     private fun cleanMask(mask: Int): Int =
         (mask and ALL_DAYS).takeIf { it != 0 } ?: ALL_DAYS
 
-    fun addHabit(raw: String, daysMask: Int = ALL_DAYS, onAdded: () -> Unit) {
+    private fun cleanNote(note: String): String = note.trim().take(200)
+
+    fun addHabit(raw: String, daysMask: Int = ALL_DAYS, note: String = "", onAdded: () -> Unit) {
         val name = raw.trim().take(40)
         launchSafe {
             // Mutex mencegah ketukan ganda lolos dari pengecekan nama kembar.
@@ -245,7 +247,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                     name.isEmpty() -> _error.value = "Tulis nama kebiasaan dulu"
                     dao.countByName(name) > 0 -> _error.value = "Kebiasaan ini sudah ada"
                     else -> {
-                        dao.insertHabit(HabitEntity(name = name, daysMask = cleanMask(daysMask)))
+                        dao.insertHabit(
+                            HabitEntity(name = name, daysMask = cleanMask(daysMask), note = cleanNote(note))
+                        )
                         _error.value = null
                         onAdded()
                     }
@@ -254,7 +258,8 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun renameHabit(habitId: Long, raw: String, onDone: () -> Unit) {
+    // Ubah nama, catatan, dan jadwal hari sekaligus.
+    fun editHabit(habitId: Long, raw: String, note: String, daysMask: Int, onDone: () -> Unit) {
         val name = raw.trim().take(40)
         launchSafe {
             addMutex.withLock {
@@ -262,26 +267,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                     name.isEmpty() -> _editError.value = "Nama tidak boleh kosong"
                     dao.countByNameExcept(name, habitId) > 0 -> _editError.value = "Kebiasaan ini sudah ada"
                     else -> {
-                        dao.updateName(habitId, name)
-                        _editError.value = null
-                        onDone()
-                    }
-                }
-            }
-        }
-    }
-
-    // Ubah nama dan jadwal hari sekaligus.
-    fun editHabit(habitId: Long, raw: String, daysMask: Int, onDone: () -> Unit) {
-        val name = raw.trim().take(40)
-        launchSafe {
-            addMutex.withLock {
-                when {
-                    name.isEmpty() -> _editError.value = "Nama tidak boleh kosong"
-                    dao.countByNameExcept(name, habitId) > 0 -> _editError.value = "Kebiasaan ini sudah ada"
-                    else -> {
-                        dao.updateName(habitId, name)
-                        dao.updateDays(habitId, cleanMask(daysMask))
+                        dao.updateHabit(habitId, name, cleanNote(note), cleanMask(daysMask))
                         _editError.value = null
                         onDone()
                     }
