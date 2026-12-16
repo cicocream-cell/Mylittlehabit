@@ -38,6 +38,9 @@ interface HabitDao {
     @Query("UPDATE habits SET name = :name WHERE id = :id")
     suspend fun updateName(id: Long, name: String)
 
+    @Query("UPDATE habits SET daysMask = :mask WHERE id = :id")
+    suspend fun updateDays(id: Long, mask: Int)
+
     @Query("DELETE FROM habits WHERE id = :id")
     suspend fun deleteHabit(id: Long)
 
@@ -66,4 +69,7 @@ interface HabitDao {
 
     @Query("SELECT habitId AS habitId, date AS date FROM completions")
     fun observeAllCompletions(): Flow<List<HabitDate>>
+
+    @Query("SELECT id AS id, daysMask AS daysMask FROM habits")
+    fun observeSchedules(): Flow<List<HabitSchedule>>
 }
