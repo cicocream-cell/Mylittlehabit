@@ -3,6 +3,7 @@ package com.mylittleprogress
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.AppDatabase
 import com.mylittleprogress.data.CompletionEntity
 import com.mylittleprogress.data.DayCount
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -80,20 +82,34 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Streak ----
 
-    // habitId -> jumlah hari berturut-turut.
+    // habitId -> jadwal hari (bitmask: Sen=1 ... Min=64).
+    val schedules: StateFlow<Map<Long, Int>> = dao.observeSchedules()
+        .map { list -> list.associate { it.id to it.daysMask } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    // habitId -> jumlah hari terjadwal berturut-turut yang dicentang.
     val streaks: StateFlow<Map<Long, Int>> =
-        combine(today, dao.observeAllCompletions()) { t, all ->
+        combine(today, dao.observeAllCompletions(), schedules) { t, all, masks ->
             val now = LocalDate.parse(t)
             all.groupBy { it.habitId }
-                .mapValues { (_, rows) -> streakOf(rows.map { it.date }.toSet(), now) }
+                .mapValues { (id, rows) ->
+                    streakOf(rows.map { it.date }.toSet(), now, masks[id] ?: ALL_DAYS)
+                }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    // Hitung mundur dari hari ini; bila hari ini belum dicentang, mulai dari kemarin.
-    private fun streakOf(dates: Set<String>, today: LocalDate): Int {
-        var day = if (today.toString() in dates) today else today.minusDays(1)
+    // Hitung mundur dari hari ini. Hari yang bukan jadwalnya dilewati (tidak memutus streak).
+    // Bila hari ini terjadwal tapi belum dicentang, mulai dari kemarin.
+    private fun streakOf(dates: Set<String>, today: LocalDate, mask: Int): Int {
+        if ((mask and ALL_DAYS) == 0) return 0
+        fun scheduled(d: LocalDate) = (mask and (1 shl (d.dayOfWeek.value - 1))) != 0
+
+        var day = today
+        if (scheduled(day) && day.toString() !in dates) day = day.minusDays(1)
         var count = 0
-        while (day.toString() in dates) {
-            count++
+        while (true) {
+            if (scheduled(day)) {
+                if (day.toString() in dates) count++ else break
+            }
             day = day.minusDays(1)
         }
         return count
@@ -217,7 +233,10 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         _editError.value = null
     }
 
-    fun addHabit(raw: String, onAdded: () -> Unit) {
+    private fun cleanMask(mask: Int): Int =
+        (mask and ALL_DAYS).takeIf { it != 0 } ?: ALL_DAYS
+
+    fun addHabit(raw: String, daysMask: Int = ALL_DAYS, onAdded: () -> Unit) {
         val name = raw.trim().take(40)
         launchSafe {
             // Mutex mencegah ketukan ganda lolos dari pengecekan nama kembar.
@@ -226,7 +245,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                     name.isEmpty() -> _error.value = "Tulis nama kebiasaan dulu"
                     dao.countByName(name) > 0 -> _error.value = "Kebiasaan ini sudah ada"
                     else -> {
-                        dao.insertHabit(HabitEntity(name = name))
+                        dao.insertHabit(HabitEntity(name = name, daysMask = cleanMask(daysMask)))
                         _error.value = null
                         onAdded()
                     }
@@ -244,6 +263,25 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                     dao.countByNameExcept(name, habitId) > 0 -> _editError.value = "Kebiasaan ini sudah ada"
                     else -> {
                         dao.updateName(habitId, name)
+                        _editError.value = null
+                        onDone()
+                    }
+                }
+            }
+        }
+    }
+
+    // Ubah nama dan jadwal hari sekaligus.
+    fun editHabit(habitId: Long, raw: String, daysMask: Int, onDone: () -> Unit) {
+        val name = raw.trim().take(40)
+        launchSafe {
+            addMutex.withLock {
+                when {
+                    name.isEmpty() -> _editError.value = "Nama tidak boleh kosong"
+                    dao.countByNameExcept(name, habitId) > 0 -> _editError.value = "Kebiasaan ini sudah ada"
+                    else -> {
+                        dao.updateName(habitId, name)
+                        dao.updateDays(habitId, cleanMask(daysMask))
                         _editError.value = null
                         onDone()
                     }
