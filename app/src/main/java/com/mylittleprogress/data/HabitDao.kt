@@ -32,6 +32,12 @@ interface HabitDao {
     @Query("SELECT COUNT(*) FROM habits WHERE name = :name COLLATE NOCASE")
     suspend fun countByName(name: String): Int
 
+    @Query("SELECT COUNT(*) FROM habits WHERE name = :name COLLATE NOCASE AND id != :id")
+    suspend fun countByNameExcept(name: String, id: Long): Int
+
+    @Query("UPDATE habits SET name = :name WHERE id = :id")
+    suspend fun updateName(id: Long, name: String)
+
     @Query("DELETE FROM habits WHERE id = :id")
     suspend fun deleteHabit(id: Long)
 
