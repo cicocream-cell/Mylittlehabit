@@ -26,8 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -62,7 +60,8 @@ import com.mylittleprogress.Period
 import com.mylittleprogress.ProgressState
 import com.mylittleprogress.data.HabitWithToday
 
-private val Track = Color(0xFFD5DDE2)
+private val Track: Color
+    @Composable get() = MaterialTheme.colorScheme.surfaceVariant
 private val dayLabels = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 
 @Composable
@@ -215,7 +214,11 @@ private fun HabitRow(
             modifier = Modifier.padding(start = 6.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(checked = habit.doneToday, onCheckedChange = onToggle)
+            CheckDot(
+                done = habit.doneToday,
+                onToggle = { onToggle(!habit.doneToday) },
+                modifier = Modifier.padding(8.dp)
+            )
             Text(
                 habit.name,
                 modifier = Modifier.weight(1f),
@@ -402,7 +405,7 @@ private fun MonthGrid(cells: List<DayCell>) {
                             Text(
                                 "${c.date.dayOfMonth}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (filled && c.fraction > 0.55f) Color.White
+                                color = if (filled && c.fraction > 0.55f) MaterialTheme.colorScheme.onPrimary
                                 else MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -441,11 +444,8 @@ private fun HabitStatsCard(s: ProgressState) {
                         )
                     }
                     Spacer(Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        progress = { if (h.daysElapsed > 0) h.days.toFloat() / h.daysElapsed else 0f },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Track
+                    SmoothProgressBar(
+                        progress = if (h.daysElapsed > 0) h.days.toFloat() / h.daysElapsed else 0f
                     )
                 }
             }
