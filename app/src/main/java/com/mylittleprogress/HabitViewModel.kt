@@ -9,7 +9,9 @@ import com.mylittleprogress.data.DayCount
 import com.mylittleprogress.data.HabitDays
 import com.mylittleprogress.data.HabitEntity
 import com.mylittleprogress.data.HabitWithToday
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,8 +19,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -34,6 +40,33 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
+
+    private val addMutex = Mutex()
+
+    init {
+        // Ganti hari otomatis tepat setelah tengah malam, walau app tetap terbuka.
+        viewModelScope.launch {
+            while (true) {
+                val now = LocalDateTime.now()
+                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
+                delay(Duration.between(now, nextMidnight).toMillis() + 500)
+                refreshDate()
+            }
+        }
+    }
+
+    /** Menjalankan operasi database; kegagalan jadi pesan error, bukan crash. */
+    private fun launchSafe(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = "Gagal menyimpan. Coba lagi."
+            }
+        }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val habits: StateFlow<List<HabitWithToday>> = today
@@ -143,22 +176,25 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addHabit(raw: String, onAdded: () -> Unit) {
-        val name = raw.trim()
-        viewModelScope.launch {
-            when {
-                name.isEmpty() -> _error.value = "Tulis nama kebiasaan dulu"
-                dao.countByName(name) > 0 -> _error.value = "Kebiasaan ini sudah ada"
-                else -> {
-                    dao.insertHabit(HabitEntity(name = name))
-                    _error.value = null
-                    onAdded()
+        val name = raw.trim().take(40)
+        launchSafe {
+            // Mutex mencegah ketukan ganda lolos dari pengecekan nama kembar.
+            addMutex.withLock {
+                when {
+                    name.isEmpty() -> _error.value = "Tulis nama kebiasaan dulu"
+                    dao.countByName(name) > 0 -> _error.value = "Kebiasaan ini sudah ada"
+                    else -> {
+                        dao.insertHabit(HabitEntity(name = name))
+                        _error.value = null
+                        onAdded()
+                    }
                 }
             }
         }
     }
 
     fun setDone(habitId: Long, done: Boolean) {
-        viewModelScope.launch {
+        launchSafe {
             val date = today.value
             if (done) dao.insertCompletion(CompletionEntity(habitId, date))
             else dao.deleteCompletion(habitId, date)
@@ -166,6 +202,6 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteHabit(habitId: Long) {
-        viewModelScope.launch { dao.deleteHabit(habitId) }
+        launchSafe { dao.deleteHabit(habitId) }
     }
 }
