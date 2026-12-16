@@ -1,52 +1,31 @@
 package com.mylittleprogress.data
 
+import androidx.room.Dao
 import androidx.room.Entity
-import androidx.room.ForeignKey
-import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "habits")
-data class HabitEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val name: String,
-    val createdAt: Long = System.currentTimeMillis()
-)
-
-/** Satu baris = satu kebiasaan selesai pada satu tanggal (yyyy-MM-dd). */
-@Entity(
-    tableName = "completions",
-    primaryKeys = ["habitId", "date"],
-    foreignKeys = [
-        ForeignKey(
-            entity = HabitEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["habitId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
-    indices = [Index("habitId")]
-)
-data class CompletionEntity(
-    val habitId: Long,
-    val date: String
+@Entity(tableName = "day_notes")
+data class DayNoteEntity(
+    @PrimaryKey val date: String,
+    val text: String
 )
 
-/** Hasil query untuk layar utama. */
-data class HabitWithToday(
-    val id: Long,
-    val name: String,
-    val doneToday: Boolean
-)
+@Dao
+interface NoteDao {
 
-/** Jumlah kebiasaan selesai pada satu tanggal. */
-data class DayCount(
-    val date: String,
-    val total: Int
-)
+    @Query("SELECT text FROM day_notes WHERE date = :date")
+    fun observeNote(date: String): Flow<String?>
 
-/** Berapa hari satu kebiasaan diselesaikan dalam sebuah rentang tanggal. */
-data class HabitDays(
-    val name: String,
-    val days: Int,
-    val createdAt: Long
-)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(note: DayNoteEntity)
+
+    @Query("DELETE FROM day_notes WHERE date = :date")
+    suspend fun delete(date: String)
+
+    @Query("SELECT date AS date, text AS text FROM day_notes ORDER BY date DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<DayNoteEntity>>
+}
