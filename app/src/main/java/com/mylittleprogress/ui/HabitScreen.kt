@@ -510,6 +510,11 @@ private fun HabitStatsCard(s: ProgressState) {
                 Text("Belum ada kebiasaan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             s.habitStats.forEach { h ->
+                val ratio: Float = if (h.daysElapsed > 0) {
+                    h.days.toFloat().div(h.daysElapsed.toFloat())
+                } else {
+                    0f
+                }
                 Column {
                     Row {
                         Text(h.name, modifier = Modifier.weight(1f))
@@ -519,5 +524,9 @@ private fun HabitStatsCard(s: ProgressState) {
                         )
                     }
                     Spacer(Modifier.height(6.dp))
-                    SmoothProgressBar(
-                        progress = if (h.daysElapsed >
+                    SmoothProgressBar(progress = ratio)
+                }
+            }
+        }
+    }
+}
