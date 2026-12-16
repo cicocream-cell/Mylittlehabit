@@ -47,5 +47,6 @@ data class DayCount(
 /** Berapa hari satu kebiasaan diselesaikan dalam sebuah rentang tanggal. */
 data class HabitDays(
     val name: String,
-    val days: Int
+    val days: Int,
+    val createdAt: Long
 )
