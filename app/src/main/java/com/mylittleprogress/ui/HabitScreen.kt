@@ -154,7 +154,8 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                 onClick = { submit() },
                 modifier = Modifier.padding(top = 8.dp)
             ) { Text("Tambah") }
-        }
+        }        
+        ReminderCard(Modifier.padding(top = 12.dp))
 
         if (habits.isEmpty()) {
             Text(
