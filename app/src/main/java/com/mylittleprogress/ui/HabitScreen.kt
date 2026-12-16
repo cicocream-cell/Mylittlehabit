@@ -520,4 +520,26 @@ private fun HabitStatsCard(s: ProgressState) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Per kebiasaan", fontWeight = FontWeight.Bold)
             if (s.habitStats.isEmpty()) {
-                Text("Belum ada kebiasaan.", color = MaterialTheme.colorScheme.onSurface
+                                Text("Belum ada kebiasaan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            s.habitStats.forEach { h ->
+                val ratio: Float = if (h.daysElapsed > 0) {
+                    h.days.toFloat().div(h.daysElapsed.toFloat())
+                } else {
+                    0f
+                }
+                Column {
+                    Row {
+                        Text(h.name, modifier = Modifier.weight(1f))
+                        Text(
+                            "${h.days} dari ${h.daysElapsed} hari",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    SmoothProgressBar(progress = ratio)
+                }
+            }
+        }
+    }
+}
