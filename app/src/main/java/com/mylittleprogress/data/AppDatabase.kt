@@ -8,7 +8,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [HabitEntity::class, CompletionEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -44,7 +44,11 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "my_little_progress.db"
-                ).addCallback(seed).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .addCallback(seed)
+                    .build()
+                    .also { instance = it }
             }
     }
 }
