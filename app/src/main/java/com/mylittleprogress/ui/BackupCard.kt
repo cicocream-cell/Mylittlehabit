@@ -1,0 +1,243 @@
+package com.mylittleprogress.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.mylittleprogress.data.AppDatabase
+import com.mylittleprogress.data.CompletionEntity
+import com.mylittleprogress.data.HabitEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+
+private data class RestoredHabit(val oldId: Long, val name: String, val createdAt: Long)
+
+private data class RestoredCompletion(val oldHabitId: Long, val date: String)
+
+object BackupManager {
+    private const val FAR_PAST = "0000-01-01"
+    private const val FAR_FUTURE = "9999-12-31"
+    private const val APP_TAG = "MyLittleProgress"
+
+    suspend fun backup(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val app = context.applicationContext
+            val dao = AppDatabase.get(app).habitDao()
+            val habits = dao.observeHabits(LocalDate.now().toString()).first()
+            val info = dao.observeHabitDays(FAR_PAST, FAR_FUTURE).first()
+            val completions = dao.observeAllCompletions().first()
+
+            val habitsJson = JSONArray()
+            for (i in habits.indices) {
+                val item = JSONObject()
+                item.put("id", habits[i].id)
+                item.put("name", habits[i].name)
+                val created = if (i < info.size && info[i].name == habits[i].name) {
+                    info[i].createdAt
+                } else {
+                    System.currentTimeMillis()
+                }
+                item.put("createdAt", created)
+                habitsJson.put(item)
+            }
+
+            val completionsJson = JSONArray()
+            for (c in completions) {
+                val item = JSONObject()
+                item.put("habitId", c.habitId)
+                item.put("date", c.date)
+                completionsJson.put(item)
+            }
+
+            val notesJson = JSONObject()
+            val notePrefs = app.getSharedPreferences("day_notes", Context.MODE_PRIVATE)
+            for (entry in notePrefs.all.entries) {
+                val value = entry.value
+                if (value is String) notesJson.put(entry.key, value)
+            }
+
+            val quotesJson = JSONArray()
+            for (q in QuoteStore.load(app)) quotesJson.put(q)
+
+            val root = JSONObject()
+            root.put("app", APP_TAG)
+            root.put("version", 1)
+            root.put("habits", habitsJson)
+            root.put("completions", completionsJson)
+            root.put("notes", notesJson)
+            root.put("quotes", quotesJson)
+
+            val output = app.contentResolver.openOutputStream(uri, "wt") ?: return@withContext false
+            output.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    suspend fun restore(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val app = context.applicationContext
+            val input = app.contentResolver.openInputStream(uri) ?: return@withContext false
+            val text = input.use { String(it.readBytes(), Charsets.UTF_8) }
+
+            // Baca dan periksa semuanya dulu, sebelum ada data yang diubah.
+            val root = JSONObject(text)
+            if (root.optString("app") != APP_TAG) return@withContext false
+
+            val habitsJson = root.getJSONArray("habits")
+            val restoredHabits = ArrayList<RestoredHabit>()
+            for (i in 0 until habitsJson.length()) {
+                val item = habitsJson.getJSONObject(i)
+                val name = item.getString("name").trim()
+                if (name.isEmpty()) return@withContext false
+                restoredHabits.add(
+                    RestoredHabit(item.getLong("id"), name, item.getLong("createdAt"))
+                )
+            }
+
+            val completionsJson = root.optJSONArray("completions") ?: JSONArray()
+            val restoredCompletions = ArrayList<RestoredCompletion>()
+            for (i in 0 until completionsJson.length()) {
+                val item = completionsJson.getJSONObject(i)
+                restoredCompletions.add(
+                    RestoredCompletion(item.getLong("habitId"), item.getString("date"))
+                )
+            }
+
+            val notesJson = root.optJSONObject("notes") ?: JSONObject()
+            val quotesJson = root.optJSONArray("quotes") ?: JSONArray()
+
+            // Mulai mengganti data.
+            val dao = AppDatabase.get(app).habitDao()
+            val existing = dao.observeHabits(LocalDate.now().toString()).first()
+            for (h in existing) dao.deleteHabit(h.id)
+
+            val idMap = HashMap<Long, Long>()
+            for (h in restoredHabits) {
+                val newId = dao.insertHabit(HabitEntity(name = h.name, createdAt = h.createdAt))
+                idMap[h.oldId] = newId
+            }
+            for (c in restoredCompletions) {
+                val newId = idMap[c.oldHabitId]
+                if (newId != null) dao.insertCompletion(CompletionEntity(newId, c.date))
+            }
+
+            val noteEditor = app.getSharedPreferences("day_notes", Context.MODE_PRIVATE).edit()
+            noteEditor.clear()
+            val keys = notesJson.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                noteEditor.putString(key, notesJson.getString(key))
+            }
+            noteEditor.apply()
+
+            val quotes = ArrayList<String>()
+            for (i in 0 until quotesJson.length()) quotes.add(quotesJson.getString(i))
+            QuoteStore.save(app, quotes)
+
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+}
+
+@Composable
+fun BackupCard(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
+    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+
+    val createLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = BackupManager.backup(context, uri)
+                message = if (ok) "Cadangan tersimpan." else "Gagal menyimpan cadangan."
+            }
+        }
+    }
+
+    val openLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) pendingRestore = uri
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            TextButton(onClick = {
+                message = null
+                createLauncher.launch("MyLittleProgress-" + LocalDate.now().toString() + ".json")
+            }) { Text("Simpan cadangan") }
+            TextButton(onClick = {
+                message = null
+                openLauncher.launch(
+                    arrayOf("application/json", "text/plain", "application/octet-stream")
+                )
+            }) { Text("Pulihkan") }
+        }
+        val info = message
+        if (info != null) {
+            Text(
+                info,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+    val chosen = pendingRestore
+    if (chosen != null) {
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("Pulihkan data?") },
+            text = {
+                Text("Semua data sekarang akan diganti dengan isi file cadangan. Tindakan ini tidak bisa dibatalkan.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    scope.launch {
+                        val ok = BackupManager.restore(context, chosen)
+                        message = if (ok) {
+                            "Data dipulihkan. Tutup lalu buka aplikasi lagi."
+                        } else {
+                            "File cadangan tidak cocok atau rusak. Data tidak diubah."
+                        }
+                    }
+                }) { Text("Pulihkan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) { Text("Batal") }
+            }
+        )
+    }
+}
