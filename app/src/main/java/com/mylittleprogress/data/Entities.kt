@@ -1,15 +1,20 @@
 package com.mylittleprogress.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+/** 7 bit hari: Sen=1, Sel=2, Rab=4, Kam=8, Jum=16, Sab=32, Min=64 */
+const val ALL_DAYS = 127
+
 @Entity(tableName = "habits")
 data class HabitEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "127") val daysMask: Int = ALL_DAYS
 )
 
 @Entity(
@@ -36,13 +41,18 @@ data class HabitWithToday(
     val doneToday: Boolean
 )
 
+data class DayCount(
+    val date: String,
+    val total: Int
+)
+
 data class HabitDays(
     val name: String,
     val days: Int,
     val createdAt: Long
 )
 
-data class DayCount(
-    val date: String,
-    val total: Int
+data class HabitSchedule(
+    val id: Long,
+    val daysMask: Int
 )
