@@ -18,6 +18,7 @@ interface HabitDao {
     @Query(
         """
         SELECT h.id AS id, h.name AS name,
+               h.daysMask AS daysMask, h.note AS note,
                EXISTS(SELECT 1 FROM completions c
                       WHERE c.habitId = h.id AND c.date = :today) AS doneToday
         FROM habits h
@@ -40,6 +41,9 @@ interface HabitDao {
 
     @Query("UPDATE habits SET daysMask = :mask WHERE id = :id")
     suspend fun updateDays(id: Long, mask: Int)
+
+    @Query("UPDATE habits SET name = :name, note = :note, daysMask = :mask WHERE id = :id")
+    suspend fun updateHabit(id: Long, name: String, note: String, mask: Int)
 
     @Query("DELETE FROM habits WHERE id = :id")
     suspend fun deleteHabit(id: Long)
