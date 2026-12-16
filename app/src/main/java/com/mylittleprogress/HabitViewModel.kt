@@ -1,40 +1,36 @@
 package com.mylittleprogress
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.mylittleprogress.data.AppDatabase
-import com.mylittleprogress.data.DayNoteEntity
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 class NoteViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val dao = AppDatabase.get(app).noteDao()
+    private val prefs = app.getSharedPreferences("day_notes", Context.MODE_PRIVATE)
 
-    val recent: StateFlow<List<DayNoteEntity>> = dao.observeRecent(7)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _notes = MutableStateFlow(load())
+    val notes: StateFlow<Map<String, String>> = _notes
 
-    fun noteFor(date: String): Flow<String?> = dao.observeNote(date)
+    private fun load(): Map<String, String> {
+        val result = HashMap<String, String>()
+        for (entry in prefs.all.entries) {
+            val value = entry.value
+            if (value is String) result[entry.key] = value
+        }
+        return result
+    }
 
     fun save(date: String, text: String) {
         val clean = text.trim().take(300)
-        viewModelScope.launch {
-            try {
-                if (clean.isEmpty()) {
-                    dao.delete(date)
-                } else {
-                    dao.save(DayNoteEntity(date, clean))
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Gagal menyimpan catatan, abaikan agar tidak crash.
-            }
+        val editor = prefs.edit()
+        if (clean.isEmpty()) {
+            editor.remove(date)
+        } else {
+            editor.putString(date, clean)
         }
+        editor.apply()
+        _notes.value = load()
     }
 }
