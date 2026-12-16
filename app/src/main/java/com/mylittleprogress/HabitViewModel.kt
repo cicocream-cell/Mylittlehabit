@@ -43,6 +43,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
+    private val _editError = MutableStateFlow<String?>(null)
+    val editError: StateFlow<String?> = _editError
+
     private val addMutex = Mutex()
 
     init {
@@ -210,6 +213,10 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         _error.value = null
     }
 
+    fun clearEditError() {
+        _editError.value = null
+    }
+
     fun addHabit(raw: String, onAdded: () -> Unit) {
         val name = raw.trim().take(40)
         launchSafe {
@@ -222,6 +229,23 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                         dao.insertHabit(HabitEntity(name = name))
                         _error.value = null
                         onAdded()
+                    }
+                }
+            }
+        }
+    }
+
+    fun renameHabit(habitId: Long, raw: String, onDone: () -> Unit) {
+        val name = raw.trim().take(40)
+        launchSafe {
+            addMutex.withLock {
+                when {
+                    name.isEmpty() -> _editError.value = "Nama tidak boleh kosong"
+                    dao.countByNameExcept(name, habitId) > 0 -> _editError.value = "Kebiasaan ini sudah ada"
+                    else -> {
+                        dao.updateName(habitId, name)
+                        _editError.value = null
+                        onDone()
                     }
                 }
             }
