@@ -117,6 +117,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     val error by vm.error.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
     var toDelete by remember { mutableStateOf<HabitWithToday?>(null) }
+    var toEdit by remember { mutableStateOf<HabitWithToday?>(null) }
 
     val submit = { vm.addHabit(text) { text = "" } }
 
@@ -178,10 +179,54 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     habit = habit,
                     streak = streaks[habit.id] ?: 0,
                     onToggle = { vm.setDone(habit.id, it) },
+                    onEdit = {
+                        vm.clearEditError()
+                        toEdit = habit
+                    },
                     onDelete = { toDelete = habit }
                 )
             }
         }
+    }
+
+    toEdit?.let { habit ->
+        var newName by remember(habit.id) { mutableStateOf(habit.name) }
+        val editError by vm.editError.collectAsStateWithLifecycle()
+        val save = { vm.renameHabit(habit.id, newName) { toEdit = null } }
+
+        AlertDialog(
+            onDismissRequest = {
+                toEdit = null
+                vm.clearEditError()
+            },
+            title = { Text("Ubah nama kebiasaan") },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = {
+                        newName = it.take(40)
+                        vm.clearEditError()
+                    },
+                    singleLine = true,
+                    isError = editError != null,
+                    supportingText = editError?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { save() })
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { save() }) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    toEdit = null
+                    vm.clearEditError()
+                }) { Text("Batal") }
+            }
+        )
     }
 
     toDelete?.let { habit ->
@@ -207,6 +252,7 @@ private fun HabitRow(
     habit: HabitWithToday,
     streak: Int,
     onToggle: (Boolean) -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
@@ -239,6 +285,11 @@ private fun HabitRow(
                     )
                 }
             }
+            TextButton(
+                onClick = onEdit,
+                modifier = Modifier.semantics { contentDescription = "Ubah ${habit.name}" },
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+            ) { Text("Ubah") }
             TextButton(
                 onClick = onDelete,
                 modifier = Modifier.semantics { contentDescription = "Hapus ${habit.name}" },
