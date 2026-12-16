@@ -157,6 +157,12 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                 modifier = Modifier.padding(top = 8.dp)
             ) { Text("Tambah") }
         }
+
+        MotivationCard(
+            done = habits.count { it.doneToday },
+            total = habits.size,
+            modifier = Modifier.padding(top = 12.dp)
+        )
         ReminderCard(Modifier.padding(top = 12.dp))
 
         if (habits.isEmpty()) {
@@ -356,162 +362,4 @@ private fun SummaryCard(s: ProgressState) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            if (s.possibleTotal == 0) {
-                Text(
-                    "Belum ada kebiasaan untuk dicatat.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Text(
-                    "${s.percent}%",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    "${s.doneTotal} dari ${s.possibleTotal} centang terselesaikan",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-/** Minggu: satu batang per hari, tinggi mengikuti jumlah kebiasaan selesai. */
-@Composable
-private fun WeekBars(cells: List<DayCell>) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(150.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        cells.forEach { c ->
-            val barHeight = if (c.isFuture || c.fraction == 0f) 4.dp else (92f * c.fraction).dp.coerceAtLeast(8.dp)
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom
-            ) {
-                if (!c.isFuture) {
-                    Text(
-                        "${c.done}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(4.dp))
-                }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(barHeight)
-                        .background(
-                            if (c.fraction > 0f && !c.isFuture) MaterialTheme.colorScheme.primary else Track,
-                            RoundedCornerShape(6.dp)
-                        )
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    dayLabels[c.date.dayOfWeek.value - 1],
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-/** Bulan: kalender, makin pekat warnanya makin banyak kebiasaan selesai pada hari itu. */
-@Composable
-private fun MonthGrid(cells: List<DayCell>) {
-    val leading = cells.first().date.dayOfWeek.value - 1
-    val slots: List<DayCell?> = List(leading) { null } + cells
-
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        dayLabels.forEach {
-            Text(
-                it,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-    Spacer(Modifier.height(6.dp))
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        slots.chunked(7).forEach { week ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (i in 0 until 7) {
-                    val c = week.getOrNull(i)
-                    if (c == null) {
-                        Spacer(Modifier.weight(1f))
-                    } else {
-                        val filled = !c.isFuture && c.fraction > 0f
-                        val bg = if (filled) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f + 0.75f * c.fraction)
-                        } else Track.copy(alpha = if (c.isFuture) 0.45f else 1f)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f)
-                                .background(bg, RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "${c.date.dayOfMonth}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (filled && c.fraction > 0.55f) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-    Spacer(Modifier.height(10.dp))
-    Text(
-        "Makin pekat warnanya, makin banyak kebiasaan yang selesai hari itu.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-}
-
-@Composable
-private fun HabitStatsCard(s: ProgressState) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Per kebiasaan", fontWeight = FontWeight.Bold)
-            if (s.habitStats.isEmpty()) {
-                Text("Belum ada kebiasaan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            s.habitStats.forEach { h ->
-                Column {
-                    Row {
-                        Text(h.name, modifier = Modifier.weight(1f))
-                        Text(
-                            "${h.days} dari ${h.daysElapsed} hari",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    SmoothProgressBar(
-                        progress = if (h.daysElapsed > 0) h.days.toFloat() / h.daysElapsed else 0f
-                    )
-                }
-            }
-        }
-    }
-}
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorSc
