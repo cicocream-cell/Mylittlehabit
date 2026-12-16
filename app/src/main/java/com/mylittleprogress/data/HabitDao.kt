@@ -6,6 +6,12 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+/** Satu centang: kebiasaan mana, tanggal berapa. Dipakai untuk menghitung streak. */
+data class HabitDate(
+    val habitId: Long,
+    val date: String
+)
+
 @Dao
 interface HabitDao {
 
@@ -40,7 +46,7 @@ interface HabitDao {
 
     @Query(
         """
-        SELECT h.name AS name, COUNT(c.date) AS days
+        SELECT h.name AS name, COUNT(c.date) AS days, h.createdAt AS createdAt
         FROM habits h
         LEFT JOIN completions c ON c.habitId = h.id AND c.date BETWEEN :from AND :to
         GROUP BY h.id
@@ -51,4 +57,7 @@ interface HabitDao {
 
     @Query("SELECT COUNT(*) FROM habits")
     fun observeHabitCount(): Flow<Int>
+
+    @Query("SELECT habitId AS habitId, date AS date FROM completions")
+    fun observeAllCompletions(): Flow<List<HabitDate>>
 }
