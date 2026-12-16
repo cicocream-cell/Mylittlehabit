@@ -1,0 +1,143 @@
+package com.mylittleprogress.reminder
+
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.mylittleprogress.MainActivity
+import com.mylittleprogress.data.AppDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** Pengaturan pengingat: mati secara bawaan, jam awal 20.00. */
+object ReminderSettings {
+    private fun prefs(c: Context) =
+        c.applicationContext.getSharedPreferences("reminder_prefs", Context.MODE_PRIVATE)
+
+    fun isEnabled(c: Context) = prefs(c).getBoolean("enabled", false)
+    fun hour(c: Context) = prefs(c).getInt("hour", 20)
+    fun minute(c: Context) = prefs(c).getInt("minute", 0)
+
+    fun setEnabled(c: Context, value: Boolean) {
+        prefs(c).edit().putBoolean("enabled", value).apply()
+    }
+
+    fun setTime(c: Context, hour: Int, minute: Int) {
+        prefs(c).edit().putInt("hour", hour).putInt("minute", minute).apply()
+    }
+}
+
+object ReminderScheduler {
+    private fun pendingIntent(context: Context): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, ReminderReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+    private fun alarmManager(context: Context) =
+        context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+    /** Menjadwalkan pengingat berikutnya (hari ini bila jamnya belum lewat, kalau tidak besok). */
+    fun schedule(context: Context) {
+        val app = context.applicationContext
+        val now = LocalDateTime.now()
+        var next = now
+            .withHour(ReminderSettings.hour(app))
+            .withMinute(ReminderSettings.minute(app))
+            .withSecond(0)
+            .withNano(0)
+        if (!next.isAfter(now)) next = next.plusDays(1)
+        val millis = next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        alarmManager(app).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pendingIntent(app))
+    }
+
+    fun cancel(context: Context) {
+        val app = context.applicationContext
+        alarmManager(app).cancel(pendingIntent(app))
+    }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        if (!ReminderSettings.isEnabled(app)) return
+
+        // Jadwalkan hari berikutnya lebih dulu, supaya tetap jalan walau langkah di bawah gagal.
+        ReminderScheduler.schedule(app)
+
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val habits = AppDatabase.get(app).habitDao()
+                    .observeHabits(LocalDate.now().toString())
+                    .first()
+                val left = habits.count { !it.doneToday }
+                if (left > 0) showNotification(app, left)
+            } catch (_: Exception) {
+                // Pengingat boleh dilewati sekali; jangan sampai crash.
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun showNotification(context: Context, left: Int) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Pengingat harian", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+
+        val open = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle("My Little Progress")
+            .setContentText("Masih ada $left kebiasaan yang belum dicentang hari ini.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+
+        manager.notify(NOTIFICATION_ID, notification)
+    }
+
+    private companion object {
+        const val CHANNEL_ID = "daily_reminder"
+        const val NOTIFICATION_ID = 1001
+    }
+}
+
+/** Menjadwalkan ulang setelah HP menyala lagi atau aplikasi diperbarui (alarm ikut terhapus). */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action
+        if ((action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) &&
+            ReminderSettings.isEnabled(context)
+        ) {
+            ReminderScheduler.schedule(context)
+        }
+    }
+}
