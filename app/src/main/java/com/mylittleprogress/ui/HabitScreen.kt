@@ -113,6 +113,7 @@ fun HabitScreen(vm: HabitViewModel) {
 @Composable
 private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     val habits by vm.habits.collectAsStateWithLifecycle()
+    val streaks by vm.streaks.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
     var toDelete by remember { mutableStateOf<HabitWithToday?>(null) }
@@ -154,7 +155,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                 onClick = { submit() },
                 modifier = Modifier.padding(top = 8.dp)
             ) { Text("Tambah") }
-        }        
+        }
         ReminderCard(Modifier.padding(top = 12.dp))
 
         if (habits.isEmpty()) {
@@ -175,6 +176,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             items(habits, key = { it.id }) { habit ->
                 HabitRow(
                     habit = habit,
+                    streak = streaks[habit.id] ?: 0,
                     onToggle = { vm.setDone(habit.id, it) },
                     onDelete = { toDelete = habit }
                 )
@@ -203,6 +205,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun HabitRow(
     habit: HabitWithToday,
+    streak: Int,
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -220,14 +223,22 @@ private fun HabitRow(
                 onToggle = { onToggle(!habit.doneToday) },
                 modifier = Modifier.padding(8.dp)
             )
-            Text(
-                habit.name,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-                textDecoration = if (habit.doneToday) TextDecoration.LineThrough else TextDecoration.None,
-                color = if (habit.doneToday) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.onSurface
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    habit.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    textDecoration = if (habit.doneToday) TextDecoration.LineThrough else TextDecoration.None,
+                    color = if (habit.doneToday) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurface
+                )
+                if (streak >= 2) {
+                    Text(
+                        "Streak $streak hari",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             TextButton(
                 onClick = onDelete,
                 modifier = Modifier.semantics { contentDescription = "Hapus ${habit.name}" },
