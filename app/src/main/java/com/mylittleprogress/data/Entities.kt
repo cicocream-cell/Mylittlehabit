@@ -14,7 +14,8 @@ data class HabitEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val createdAt: Long = System.currentTimeMillis(),
-    @ColumnInfo(defaultValue = "127") val daysMask: Int = ALL_DAYS
+    @ColumnInfo(defaultValue = "127") val daysMask: Int = ALL_DAYS,
+    @ColumnInfo(defaultValue = "''") val note: String = ""
 )
 
 @Entity(
@@ -38,7 +39,9 @@ data class CompletionEntity(
 data class HabitWithToday(
     val id: Long,
     val name: String,
-    val doneToday: Boolean
+    val doneToday: Boolean,
+    val daysMask: Int,
+    val note: String
 )
 
 data class DayCount(
