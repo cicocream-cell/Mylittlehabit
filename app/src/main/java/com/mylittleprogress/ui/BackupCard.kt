@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.AppDatabase
 import com.mylittleprogress.data.CompletionEntity
 import com.mylittleprogress.data.HabitEntity
@@ -31,7 +32,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
-private data class RestoredHabit(val oldId: Long, val name: String, val createdAt: Long)
+private data class RestoredHabit(
+    val oldId: Long,
+    val name: String,
+    val createdAt: Long,
+    val daysMask: Int,
+    val note: String
+)
 
 private data class RestoredCompletion(val oldHabitId: Long, val date: String)
 
@@ -53,6 +60,8 @@ object BackupManager {
                 val item = JSONObject()
                 item.put("id", habits[i].id)
                 item.put("name", habits[i].name)
+                item.put("daysMask", habits[i].daysMask)
+                item.put("note", habits[i].note)
                 val created = if (i < info.size && info[i].name == habits[i].name) {
                     info[i].createdAt
                 } else {
@@ -82,7 +91,7 @@ object BackupManager {
 
             val root = JSONObject()
             root.put("app", APP_TAG)
-            root.put("version", 1)
+            root.put("version", 2)
             root.put("habits", habitsJson)
             root.put("completions", completionsJson)
             root.put("notes", notesJson)
@@ -112,8 +121,12 @@ object BackupManager {
                 val item = habitsJson.getJSONObject(i)
                 val name = item.getString("name").trim()
                 if (name.isEmpty()) return@withContext false
+                // Cadangan lama (versi 1) belum punya jadwal dan catatan: pakai bawaan.
+                val mask = (item.optInt("daysMask", ALL_DAYS) and ALL_DAYS)
+                    .takeIf { it != 0 } ?: ALL_DAYS
+                val note = item.optString("note", "").trim().take(200)
                 restoredHabits.add(
-                    RestoredHabit(item.getLong("id"), name, item.getLong("createdAt"))
+                    RestoredHabit(item.getLong("id"), name, item.getLong("createdAt"), mask, note)
                 )
             }
 
@@ -136,7 +149,14 @@ object BackupManager {
 
             val idMap = HashMap<Long, Long>()
             for (h in restoredHabits) {
-                val newId = dao.insertHabit(HabitEntity(name = h.name, createdAt = h.createdAt))
+                val newId = dao.insertHabit(
+                    HabitEntity(
+                        name = h.name,
+                        createdAt = h.createdAt,
+                        daysMask = h.daysMask,
+                        note = h.note
+                    )
+                )
                 idMap[h.oldId] = newId
             }
             for (c in restoredCompletions) {
