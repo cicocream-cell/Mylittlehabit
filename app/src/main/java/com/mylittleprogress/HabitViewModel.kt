@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -138,6 +139,15 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         }
         return count
     }
+
+    // ---- Ringkasan: heatmap dan pencapaian (seluruh riwayat) ----
+
+    val overview: StateFlow<OverviewState?> =
+        combine(today, dao.observeHabitInfos(), dao.observeAllCompletions()) { t, habits, completions ->
+            Overview.build(LocalDate.parse(t), habits, completions, ZoneId.systemDefault())
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // ---- Progres mingguan / bulanan ----
 
