@@ -105,6 +105,7 @@ object BackupManager {
         root.put("completions", completionsJson)
         root.put("notes", notesJson)
         root.put("quotes", quotesJson)
+        root.put("reviews", ReviewStore.toJson(app))
 
         root.toString()
     }
@@ -170,6 +171,8 @@ object BackupManager {
             val quotes = ArrayList<String>()
             for (i in 0 until quotesJson.length()) quotes.add(quotesJson.getString(i))
 
+            val reviewsJson = root.optJSONObject("reviews")
+
             // Mulai mengganti data. Satu transaksi: berhasil semua, atau tidak berubah sama sekali.
             val db = AppDatabase.get(app)
             val dao = db.habitDao()
@@ -207,6 +210,7 @@ object BackupManager {
             for ((key, value) in notes) noteEditor.putString(key, value)
             noteEditor.apply()
             QuoteStore.save(app, quotes)
+            if (reviewsJson != null) ReviewStore.restore(app, reviewsJson)
 
             // Pengingat diatur setelah data tersimpan.
             runCatching {

@@ -632,6 +632,8 @@ private fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier =
 
         HabitStatsCard(s)
 
+        ReviewCard(s)
+
         OverviewCards(vm)
     }
 
