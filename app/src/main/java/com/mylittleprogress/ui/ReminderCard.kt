@@ -42,6 +42,7 @@ fun ReminderCard(modifier: Modifier = Modifier) {
     var hour by remember { mutableIntStateOf(ReminderSettings.hour(context)) }
     var minute by remember { mutableIntStateOf(ReminderSettings.minute(context)) }
     var showPicker by remember { mutableStateOf(false) }
+    var denied by remember { mutableStateOf(false) }
 
     fun turnOn() {
         ReminderSettings.setEnabled(context, true)
@@ -51,7 +52,7 @@ fun ReminderCard(modifier: Modifier = Modifier) {
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> if (granted) turnOn() }
+    ) { granted -> if (granted) turnOn() else denied = true }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -89,6 +90,9 @@ fun ReminderCard(modifier: Modifier = Modifier) {
                     }
                 }
             )
+        }
+        if (enabled || denied) {
+            NotificationWarning(Modifier.padding(horizontal = 16.dp))
         }
     }
 

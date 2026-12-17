@@ -1,6 +1,13 @@
 package com.mylittleprogress.ui
 
 import android.Manifest
+import androidx.core.app.NotificationManagerCompat
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import android.provider.Settings
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,6 +59,8 @@ fun ReminderTimeField(
         }
     }
 
+    if (minutes >= 0) NotificationWarning()
+
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -91,5 +100,31 @@ fun ReminderTimeField(
                 TextButton(onClick = { showPicker = false }) { Text("Batal") }
             }
         )
+    }
+}
+
+// Peringatan bila notifikasi aplikasi mati, dengan jalan pintas ke pengaturan HP.
+@Composable
+fun NotificationWarning(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    // Diperiksa ulang setiap layar kembali aktif, misalnya sepulang dari pengaturan.
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val allowed = remember(focused) {
+        NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+    if (allowed) return
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            "Notifikasi mati, jadi pengingat tidak akan muncul.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error
+        )
+        TextButton(onClick = {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            )
+        }) { Text("Buka pengaturan") }
     }
 }
