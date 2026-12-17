@@ -365,12 +365,15 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // Tukar posisi dua kebiasaan (tombol "Pindah ke atas" / "Pindah ke bawah").
-    fun swapOrder(a: HabitWithToday, b: HabitWithToday) {
+    // Simpan urutan baru satu bagian daftar. Nilai urutan milik bagian itu dipakai ulang
+    // dan dibagikan sesuai urutan baru, jadi posisi kebiasaan di bagian lain tidak berubah.
+    fun reorderSection(orderedIds: List<Long>, current: List<HabitWithToday>) {
+        val slots = current.map { it.sortOrder }.sorted()
+        if (orderedIds.size != slots.size) return
+        if (orderedIds == current.map { it.id }) return
         launchSafe {
             db.withTransaction {
-                dao.setSortOrder(a.id, b.sortOrder)
-                dao.setSortOrder(b.id, a.sortOrder)
+                orderedIds.forEachIndexed { i, id -> dao.setSortOrder(id, slots[i]) }
             }
         }
     }
