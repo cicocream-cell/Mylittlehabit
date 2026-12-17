@@ -7,6 +7,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.AppDatabase
 import com.mylittleprogress.data.CompletionEntity
@@ -31,7 +35,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private data class RestoredHabit(
     val oldId: Long,
@@ -49,55 +57,63 @@ object BackupManager {
     private const val FAR_FUTURE = "9999-12-31"
     private const val APP_TAG = "MyLittleProgress"
 
+    // Isi file cadangan sebagai teks JSON. Tanpa cap waktu, jadi data yang sama selalu menghasilkan
+    // teks yang sama (dipakai cadangan otomatis untuk mendeteksi perubahan).
+    suspend fun buildJson(context: Context): String = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val dao = AppDatabase.get(app).habitDao()
+        val habits = dao.observeHabits(LocalDate.now().toString()).first()
+        val infoById = dao.observeHabitInfos().first().associateBy { it.id }
+        val completions = dao.observeAllCompletions().first()
+
+        val habitsJson = JSONArray()
+        for (i in habits.indices) {
+            val item = JSONObject()
+            item.put("id", habits[i].id)
+            item.put("name", habits[i].name)
+            item.put("daysMask", habits[i].daysMask)
+            item.put("note", habits[i].note)
+            item.put("remindAt", habits[i].remindAt)
+            val created = infoById[habits[i].id]?.createdAt ?: System.currentTimeMillis()
+            item.put("createdAt", created)
+            habitsJson.put(item)
+        }
+
+        val completionsJson = JSONArray()
+        for (c in completions.sortedWith(compareBy({ it.habitId }, { it.date }))) {
+            val item = JSONObject()
+            item.put("habitId", c.habitId)
+            item.put("date", c.date)
+            completionsJson.put(item)
+        }
+
+        val notesJson = JSONObject()
+        val notePrefs = app.getSharedPreferences("day_notes", Context.MODE_PRIVATE)
+        for (entry in notePrefs.all.entries.sortedBy { it.key }) {
+            val value = entry.value
+            if (value is String) notesJson.put(entry.key, value)
+        }
+
+        val quotesJson = JSONArray()
+        for (q in QuoteStore.load(app)) quotesJson.put(q)
+
+        val root = JSONObject()
+        root.put("app", APP_TAG)
+        root.put("version", 2)
+        root.put("habits", habitsJson)
+        root.put("completions", completionsJson)
+        root.put("notes", notesJson)
+        root.put("quotes", quotesJson)
+
+        root.toString()
+    }
+
     suspend fun backup(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
-            val app = context.applicationContext
-            val dao = AppDatabase.get(app).habitDao()
-            val habits = dao.observeHabits(LocalDate.now().toString()).first()
-            val infoById = dao.observeHabitInfos().first().associateBy { it.id }
-            val completions = dao.observeAllCompletions().first()
-
-            val habitsJson = JSONArray()
-            for (i in habits.indices) {
-                val item = JSONObject()
-                item.put("id", habits[i].id)
-                item.put("name", habits[i].name)
-                item.put("daysMask", habits[i].daysMask)
-                item.put("note", habits[i].note)
-                item.put("remindAt", habits[i].remindAt)
-                val created = infoById[habits[i].id]?.createdAt ?: System.currentTimeMillis()
-                item.put("createdAt", created)
-                habitsJson.put(item)
-            }
-
-            val completionsJson = JSONArray()
-            for (c in completions) {
-                val item = JSONObject()
-                item.put("habitId", c.habitId)
-                item.put("date", c.date)
-                completionsJson.put(item)
-            }
-
-            val notesJson = JSONObject()
-            val notePrefs = app.getSharedPreferences("day_notes", Context.MODE_PRIVATE)
-            for (entry in notePrefs.all.entries) {
-                val value = entry.value
-                if (value is String) notesJson.put(entry.key, value)
-            }
-
-            val quotesJson = JSONArray()
-            for (q in QuoteStore.load(app)) quotesJson.put(q)
-
-            val root = JSONObject()
-            root.put("app", APP_TAG)
-            root.put("version", 2)
-            root.put("habits", habitsJson)
-            root.put("completions", completionsJson)
-            root.put("notes", notesJson)
-            root.put("quotes", quotesJson)
-
-            val output = app.contentResolver.openOutputStream(uri, "wt") ?: return@withContext false
-            output.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
+            val json = buildJson(context)
+            val output = context.applicationContext.contentResolver.openOutputStream(uri, "wt")
+                ?: return@withContext false
+            output.use { it.write(json.toByteArray(Charsets.UTF_8)) }
             true
         } catch (e: Exception) {
             false
@@ -215,6 +231,28 @@ fun BackupCard(modifier: Modifier = Modifier) {
         if (uri != null) pendingRestore = uri
     }
 
+    // Cadangan otomatis: pilih file sekali, lalu disalin sendiri setiap aplikasi ditutup.
+    val tick = AutoBackup.changeTick
+    val autoOn = remember(tick) { AutoBackup.isEnabled(context) }
+    val autoTime = remember(tick) { AutoBackup.lastBackupAt(context) }
+    val autoFailed = remember(tick) { AutoBackup.hasFailed(context) }
+
+    val autoLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            AutoBackup.enable(context, uri)
+            scope.launch {
+                val ok = AutoBackup.run(context, force = true)
+                message = if (ok) {
+                    "Cadangan otomatis aktif."
+                } else {
+                    "Gagal menulis ke lokasi itu. Coba pilih lokasi lain."
+                }
+            }
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -230,6 +268,43 @@ fun BackupCard(modifier: Modifier = Modifier) {
                     arrayOf("application/json", "text/plain", "application/octet-stream")
                 )
             }) { Text("Pulihkan") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Cadangan otomatis", style = MaterialTheme.typography.labelLarge)
+        val autoStatus = when {
+            !autoOn -> "Mati. Aktifkan supaya data disalin sendiri ke file pilihan Anda setiap aplikasi ditutup."
+            autoFailed -> "Aktif, tetapi gagal menulis ke lokasi cadangan. Pilih lokasi lagi."
+            autoTime > 0L -> "Aktif. Terakhir: " + Instant.ofEpochMilli(autoTime)
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("d MMM yyyy HH.mm", Locale("id", "ID")))
+            else -> "Aktif. Menunggu perubahan data."
+        }
+        Text(
+            autoStatus,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (autoOn && autoFailed) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            if (autoOn) {
+                TextButton(onClick = {
+                    message = null
+                    autoLauncher.launch("MyLittleProgress-otomatis.json")
+                }) { Text("Ganti lokasi") }
+                TextButton(onClick = {
+                    message = null
+                    AutoBackup.disable(context)
+                }) { Text("Matikan") }
+            } else {
+                TextButton(onClick = {
+                    message = null
+                    autoLauncher.launch("MyLittleProgress-otomatis.json")
+                }) { Text("Aktifkan") }
+            }
         }
         val info = message
         if (info != null) {
