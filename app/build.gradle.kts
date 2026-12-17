@@ -17,6 +17,19 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // Kunci tetap dari GitHub Secrets. Tanpa variabel ini, dipakai kunci debug bawaan.
+            val path = System.getenv("KEYSTORE_FILE")
+            if (path != null) {
+                storeFile = file(path)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "mlp"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
