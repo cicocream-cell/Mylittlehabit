@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.room.withTransaction
 import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.AppDatabase
 import com.mylittleprogress.data.CompletionEntity
@@ -159,46 +160,59 @@ object BackupManager {
             val notesJson = root.optJSONObject("notes") ?: JSONObject()
             val quotesJson = root.optJSONArray("quotes") ?: JSONArray()
 
-            // Mulai mengganti data.
-            val dao = AppDatabase.get(app).habitDao()
-            val existing = dao.observeHabits(LocalDate.now().toString()).first()
-            for (h in existing) {
-                HabitReminderScheduler.cancel(app, h.id)
-                dao.deleteHabit(h.id)
+            // Teks catatan dan kutipan juga dibaca dulu, supaya kesalahan ketahuan sebelum data diubah.
+            val notes = HashMap<String, String>()
+            val keys = notesJson.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                notes[key] = notesJson.getString(key)
             }
+            val quotes = ArrayList<String>()
+            for (i in 0 until quotesJson.length()) quotes.add(quotesJson.getString(i))
 
-            val idMap = HashMap<Long, Long>()
-            for ((index, h) in restoredHabits.withIndex()) {
-                val newId = dao.insertHabit(
-                    HabitEntity(
-                        name = h.name,
-                        createdAt = h.createdAt,
-                        daysMask = h.daysMask,
-                        note = h.note,
-                        remindAt = h.remindAt,
-                        sortOrder = index
+            // Mulai mengganti data. Satu transaksi: berhasil semua, atau tidak berubah sama sekali.
+            val db = AppDatabase.get(app)
+            val dao = db.habitDao()
+            val oldIds = ArrayList<Long>()
+            val reminders = ArrayList<Pair<Long, Int>>()
+            db.withTransaction {
+                for (h in dao.observeHabitInfos().first()) {
+                    oldIds.add(h.id)
+                    dao.deleteHabit(h.id)
+                }
+
+                val idMap = HashMap<Long, Long>()
+                for ((index, h) in restoredHabits.withIndex()) {
+                    val newId = dao.insertHabit(
+                        HabitEntity(
+                            name = h.name,
+                            createdAt = h.createdAt,
+                            daysMask = h.daysMask,
+                            note = h.note,
+                            remindAt = h.remindAt,
+                            sortOrder = index
+                        )
                     )
-                )
-                idMap[h.oldId] = newId
-                HabitReminderScheduler.schedule(app, newId, h.remindAt)
-            }
-            for (c in restoredCompletions) {
-                val newId = idMap[c.oldHabitId]
-                if (newId != null) dao.insertCompletion(CompletionEntity(newId, c.date))
+                    idMap[h.oldId] = newId
+                    reminders.add(newId to h.remindAt)
+                }
+                for (c in restoredCompletions) {
+                    val newId = idMap[c.oldHabitId]
+                    if (newId != null) dao.insertCompletion(CompletionEntity(newId, c.date))
+                }
             }
 
             val noteEditor = app.getSharedPreferences("day_notes", Context.MODE_PRIVATE).edit()
             noteEditor.clear()
-            val keys = notesJson.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                noteEditor.putString(key, notesJson.getString(key))
-            }
+            for ((key, value) in notes) noteEditor.putString(key, value)
             noteEditor.apply()
-
-            val quotes = ArrayList<String>()
-            for (i in 0 until quotesJson.length()) quotes.add(quotesJson.getString(i))
             QuoteStore.save(app, quotes)
+
+            // Pengingat diatur setelah data tersimpan.
+            runCatching {
+                for (id in oldIds) HabitReminderScheduler.cancel(app, id)
+                for ((id, remindAt) in reminders) HabitReminderScheduler.schedule(app, id, remindAt)
+            }
 
             true
         } catch (e: Exception) {
