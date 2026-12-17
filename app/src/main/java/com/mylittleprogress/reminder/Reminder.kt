@@ -141,10 +141,21 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
-        if ((action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) &&
-            ReminderSettings.isEnabled(context)
-        ) {
-            ReminderScheduler.schedule(context)
+        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+
+        val app = context.applicationContext
+        if (ReminderSettings.isEnabled(app)) ReminderScheduler.schedule(app)
+
+        // Pengingat per kebiasaan juga ikut dijadwalkan ulang.
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                HabitReminderScheduler.scheduleAll(app)
+            } catch (_: Exception) {
+                // Dilewati; jadwal dipulihkan lagi saat aplikasi dibuka.
+            } finally {
+                pending.finish()
+            }
         }
     }
 }
