@@ -31,9 +31,27 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE habits ADD COLUMN sortOrder INTEGER NOT NULL DEFAULT 0"
+        )
+        // Urutan awal = urutan yang sekarang (dibuat lebih dulu, tampil lebih dulu).
+        db.execSQL(
+            """
+            UPDATE habits SET sortOrder = (
+                SELECT COUNT(*) FROM habits h2
+                WHERE h2.createdAt < habits.createdAt
+                   OR (h2.createdAt = habits.createdAt AND h2.id < habits.id)
+            )
+            """
+        )
+    }
+}
+
 @Database(
     entities = [HabitEntity::class, CompletionEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -56,8 +74,8 @@ abstract class AppDatabase : RoomDatabase() {
                 val now = System.currentTimeMillis()
                 defaults.forEachIndexed { index, name ->
                     db.execSQL(
-                        "INSERT INTO habits (name, createdAt) VALUES (?, ?)",
-                        arrayOf<Any>(name, now + index)
+                        "INSERT INTO habits (name, createdAt, sortOrder) VALUES (?, ?, ?)",
+                        arrayOf<Any>(name, now + index, index)
                     )
                 }
             }
@@ -70,7 +88,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "my_little_progress.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .addCallback(seed)
                     .build()
                     .also { instance = it }

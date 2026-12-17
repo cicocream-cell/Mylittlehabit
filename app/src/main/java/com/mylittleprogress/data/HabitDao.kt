@@ -18,11 +18,11 @@ interface HabitDao {
     @Query(
         """
         SELECT h.id AS id, h.name AS name,
-               h.daysMask AS daysMask, h.note AS note, h.remindAt AS remindAt,
+               h.daysMask AS daysMask, h.note AS note, h.remindAt AS remindAt, h.sortOrder AS sortOrder,
                EXISTS(SELECT 1 FROM completions c
                       WHERE c.habitId = h.id AND c.date = :today) AS doneToday
         FROM habits h
-        ORDER BY h.createdAt, h.id
+        ORDER BY h.sortOrder, h.createdAt, h.id
         """
     )
     fun observeHabits(today: String): Flow<List<HabitWithToday>>
@@ -68,11 +68,17 @@ interface HabitDao {
     )
     fun observeHabitDays(from: String, to: String): Flow<List<HabitDays>>
 
-    @Query("SELECT id AS id, name AS name, createdAt AS createdAt, daysMask AS daysMask FROM habits ORDER BY createdAt, id")
+    @Query("SELECT id AS id, name AS name, createdAt AS createdAt, daysMask AS daysMask FROM habits ORDER BY sortOrder, createdAt, id")
     fun observeHabitInfos(): Flow<List<HabitInfo>>
 
     @Query("SELECT habitId AS habitId, date AS date FROM completions WHERE date BETWEEN :from AND :to")
     fun observeCompletionsBetween(from: String, to: String): Flow<List<HabitDate>>
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) + 1 FROM habits")
+    suspend fun nextSortOrder(): Int
+
+    @Query("UPDATE habits SET sortOrder = :order WHERE id = :id")
+    suspend fun setSortOrder(id: Long, order: Int)
 
     @Query("SELECT COUNT(*) FROM habits")
     fun observeHabitCount(): Flow<Int>

@@ -17,7 +17,9 @@ data class HabitEntity(
     @ColumnInfo(defaultValue = "127") val daysMask: Int = ALL_DAYS,
     @ColumnInfo(defaultValue = "''") val note: String = "",
     // Jam pengingat dalam menit sejak tengah malam (0-1439). -1 = tanpa pengingat.
-    @ColumnInfo(defaultValue = "-1") val remindAt: Int = -1
+    @ColumnInfo(defaultValue = "-1") val remindAt: Int = -1,
+    // Urutan tampil yang diatur pengguna (kecil = di atas).
+    @ColumnInfo(defaultValue = "0") val sortOrder: Int = 0
 )
 
 @Entity(
@@ -44,7 +46,8 @@ data class HabitWithToday(
     val doneToday: Boolean,
     val daysMask: Int,
     val note: String,
-    val remindAt: Int
+    val remindAt: Int,
+    val sortOrder: Int
 )
 
 data class DayCount(
