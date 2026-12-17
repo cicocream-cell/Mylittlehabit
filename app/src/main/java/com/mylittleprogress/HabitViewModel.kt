@@ -6,8 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.AppDatabase
 import com.mylittleprogress.data.CompletionEntity
-import com.mylittleprogress.data.DayCount
-import com.mylittleprogress.data.HabitDays
+import com.mylittleprogress.data.HabitDate
+import com.mylittleprogress.data.HabitInfo
 import com.mylittleprogress.data.HabitEntity
 import com.mylittleprogress.data.HabitWithToday
 import kotlinx.coroutines.CancellationException
@@ -142,10 +142,10 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             .flatMapLatest { (p, o, todayDate) ->
                 val (start, end) = rangeFor(p, o, todayDate)
                 combine(
-                    dao.observeDayCounts(start.toString(), end.toString()),
-                    dao.observeHabitDays(start.toString(), end.toString())
-                ) { counts, habitDays ->
-                    buildProgress(p, o, todayDate, start, end, counts, habitDays)
+                    dao.observeHabitInfos(),
+                    dao.observeCompletionsBetween(start.toString(), end.toString())
+                ) { habits, completions ->
+                    buildProgress(p, o, todayDate, start, end, habits, completions)
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -180,36 +180,53 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         t: LocalDate,
         start: LocalDate,
         end: LocalDate,
-        counts: List<DayCount>,
-        habitDays: List<HabitDays>
+        habits: List<HabitInfo>,
+        completions: List<HabitDate>
     ): ProgressState {
         val zone = ZoneId.systemDefault()
-        val createdDates = habitDays.map {
-            Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate()
+        val createdOf: Map<Long, LocalDate> = habits.associate {
+            it.id to Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate()
         }
+        val doneDates: Map<Long, Set<String>> = completions
+            .groupBy { it.habitId }
+            .mapValues { entry -> entry.value.map { it.date }.toSet() }
 
-        val doneByDate = counts.associate { it.date to it.total }
         val last = if (end.isAfter(t)) t else end
         val length = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
 
-        // Jumlah kebiasaan per hari = yang sudah dibuat pada atau sebelum hari itu.
+        // Per hari: hanya kebiasaan yang sudah dibuat dan terjadwal pada hari itu.
         val cells = (0 until length).map { i ->
             val d = start.plusDays(i.toLong())
-            val total = createdDates.count { !it.isAfter(d) }
+            val key = d.toString()
+            val due = habits.filter { h ->
+                val created = createdOf[h.id] ?: d
+                !created.isAfter(d) && isScheduledOn(h.daysMask, d)
+            }
+            val done = due.count { h -> doneDates[h.id]?.contains(key) == true }
             DayCell(
                 date = d,
-                done = minOf(doneByDate[d.toString()] ?: 0, total),
-                total = total,
+                done = done,
+                total = due.size,
                 isFuture = d.isAfter(t)
             )
         }
 
-        // Hari berlalu per kebiasaan dihitung sejak ia dibuat, bukan sejak awal periode.
-        val stats = habitDays.mapIndexedNotNull { index, h ->
-            val from = maxOf(start, createdDates[index])
-            val elapsed = if (from.isAfter(last)) 0
-            else (ChronoUnit.DAYS.between(from, last) + 1).toInt()
-            if (elapsed == 0) null else HabitStat(h.name, h.days, elapsed)
+        // Per kebiasaan: hanya hari terjadwal sejak ia dibuat sampai hari ini (atau akhir periode).
+        val stats = habits.mapNotNull { h ->
+            val created = createdOf[h.id] ?: start
+            val from = if (created.isAfter(start)) created else start
+            val set = doneDates[h.id] ?: emptySet()
+            var elapsed = 0
+            var days = 0
+            var d = from
+            while (!d.isAfter(last)) {
+                if (isScheduledOn(h.daysMask, d)) {
+                    elapsed++
+                    if (d.toString() in set) days++
+                }
+                d = d.plusDays(1)
+            }
+            if (elapsed == 0) null else HabitStat(h.name, days, elapsed)
         }
 
         val title = when (p) {
