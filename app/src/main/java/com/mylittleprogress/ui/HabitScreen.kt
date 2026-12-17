@@ -617,7 +617,13 @@ private fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier =
         ) {
             Column(Modifier.padding(16.dp)) {
                 if (period == Period.WEEK) {
-                    WeekBars(s.cells)
+                    WeekBars(s.cells, onDayClick = { editDate = it })
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Ketuk hari untuk mengubah centang.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 } else {
                     MonthGrid(s.cells, onDayClick = { editDate = it })
                 }
@@ -666,7 +672,7 @@ private fun SummaryCard(s: ProgressState) {
 
 // Minggu: satu batang per hari, tinggi mengikuti jumlah kebiasaan selesai.
 @Composable
-private fun WeekBars(cells: List<DayCell>) {
+private fun WeekBars(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -683,7 +689,8 @@ private fun WeekBars(cells: List<DayCell>) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(),
+                    .fillMaxHeight()
+                    .clickable(enabled = !c.isFuture) { onDayClick(c.date) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom
             ) {
