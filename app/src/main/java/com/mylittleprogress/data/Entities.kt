@@ -55,6 +55,13 @@ data class HabitDays(
     val createdAt: Long
 )
 
+data class HabitInfo(
+    val id: Long,
+    val name: String,
+    val createdAt: Long,
+    val daysMask: Int
+)
+
 data class HabitSchedule(
     val id: Long,
     val daysMask: Int

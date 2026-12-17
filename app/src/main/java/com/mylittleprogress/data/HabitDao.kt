@@ -68,6 +68,12 @@ interface HabitDao {
     )
     fun observeHabitDays(from: String, to: String): Flow<List<HabitDays>>
 
+    @Query("SELECT id AS id, name AS name, createdAt AS createdAt, daysMask AS daysMask FROM habits ORDER BY createdAt, id")
+    fun observeHabitInfos(): Flow<List<HabitInfo>>
+
+    @Query("SELECT habitId AS habitId, date AS date FROM completions WHERE date BETWEEN :from AND :to")
+    fun observeCompletionsBetween(from: String, to: String): Flow<List<HabitDate>>
+
     @Query("SELECT COUNT(*) FROM habits")
     fun observeHabitCount(): Flow<Int>
 
