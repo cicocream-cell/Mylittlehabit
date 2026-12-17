@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -229,7 +230,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     )
                 }
             }
-            items(habits, key = { it.id }) { habit ->
+            itemsIndexed(habits, key = { _, h -> h.id }) { index, habit ->
                 HabitRow(
                     habit = habit,
                     streak = streaks[habit.id] ?: 0,
@@ -238,7 +239,13 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         vm.clearEditError()
                         toEdit = habit
                     },
-                    onDelete = { toDelete = habit }
+                    onDelete = { toDelete = habit },
+                    onMoveUp = if (index > 0) {
+                        { vm.swapOrder(habit, habits[index - 1]) }
+                    } else null,
+                    onMoveDown = if (index < habits.lastIndex) {
+                        { vm.swapOrder(habit, habits[index + 1]) }
+                    } else null
                 )
             }
             if (otherHabits.isNotEmpty()) {
@@ -250,7 +257,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         fontWeight = FontWeight.Bold
                     )
                 }
-                items(otherHabits, key = { it.id }) { habit ->
+                itemsIndexed(otherHabits, key = { _, h -> h.id }) { index, habit ->
                     HabitRow(
                         habit = habit,
                         streak = streaks[habit.id] ?: 0,
@@ -259,7 +266,13 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             vm.clearEditError()
                             toEdit = habit
                         },
-                        onDelete = { toDelete = habit }
+                        onDelete = { toDelete = habit },
+                        onMoveUp = if (index > 0) {
+                            { vm.swapOrder(habit, otherHabits[index - 1]) }
+                        } else null,
+                        onMoveDown = if (index < otherHabits.lastIndex) {
+                            { vm.swapOrder(habit, otherHabits[index + 1]) }
+                        } else null
                     )
                 }
             }
@@ -406,7 +419,9 @@ private fun HabitRow(
     streak: Int,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -469,6 +484,24 @@ private fun HabitRow(
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
                 ) { Text("\u22EE") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    onMoveUp?.let { move ->
+                        DropdownMenuItem(
+                            text = { Text("Pindah ke atas") },
+                            onClick = {
+                                menu = false
+                                move()
+                            }
+                        )
+                    }
+                    onMoveDown?.let { move ->
+                        DropdownMenuItem(
+                            text = { Text("Pindah ke bawah") },
+                            onClick = {
+                                menu = false
+                                move()
+                            }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Ubah") },
                         onClick = {

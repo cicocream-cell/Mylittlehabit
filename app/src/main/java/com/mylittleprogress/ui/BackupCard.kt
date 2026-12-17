@@ -54,7 +54,7 @@ object BackupManager {
             val app = context.applicationContext
             val dao = AppDatabase.get(app).habitDao()
             val habits = dao.observeHabits(LocalDate.now().toString()).first()
-            val info = dao.observeHabitDays(FAR_PAST, FAR_FUTURE).first()
+            val infoById = dao.observeHabitInfos().first().associateBy { it.id }
             val completions = dao.observeAllCompletions().first()
 
             val habitsJson = JSONArray()
@@ -65,11 +65,7 @@ object BackupManager {
                 item.put("daysMask", habits[i].daysMask)
                 item.put("note", habits[i].note)
                 item.put("remindAt", habits[i].remindAt)
-                val created = if (i < info.size && info[i].name == habits[i].name) {
-                    info[i].createdAt
-                } else {
-                    System.currentTimeMillis()
-                }
+                val created = infoById[habits[i].id]?.createdAt ?: System.currentTimeMillis()
                 item.put("createdAt", created)
                 habitsJson.put(item)
             }
@@ -156,14 +152,15 @@ object BackupManager {
             }
 
             val idMap = HashMap<Long, Long>()
-            for (h in restoredHabits) {
+            for ((index, h) in restoredHabits.withIndex()) {
                 val newId = dao.insertHabit(
                     HabitEntity(
                         name = h.name,
                         createdAt = h.createdAt,
                         daysMask = h.daysMask,
                         note = h.note,
-                        remindAt = h.remindAt
+                        remindAt = h.remindAt,
+                        sortOrder = index
                     )
                 )
                 idMap[h.oldId] = newId
