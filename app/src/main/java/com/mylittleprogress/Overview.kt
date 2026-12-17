@@ -66,7 +66,7 @@ object Overview {
         var perfect = 0
         val first = createdOf.values.minOrNull()
         if (first != null) {
-            var d = first
+            var d: LocalDate = first
             while (!d.isAfter(today)) {
                 val c = cellFor(d)
                 if (c.total > 0 && c.done == c.total) perfect++
