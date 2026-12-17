@@ -543,6 +543,8 @@ private fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier =
         }
 
         HabitStatsCard(s)
+
+        OverviewCards(vm)
     }
 
     val chosenDate = editDate
