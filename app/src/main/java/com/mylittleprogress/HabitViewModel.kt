@@ -3,6 +3,7 @@ package com.mylittleprogress
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.AppDatabase
 import com.mylittleprogress.data.CompletionEntity
@@ -40,7 +41,8 @@ import java.util.Locale
 
 class HabitViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val dao = AppDatabase.get(app).habitDao()
+    private val db = AppDatabase.get(app)
+    private val dao = db.habitDao()
     private val idLocale: Locale = Locale.forLanguageTag("id-ID")
 
     private val today = MutableStateFlow(LocalDate.now().toString())
@@ -315,7 +317,8 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                                 name = name,
                                 daysMask = cleanMask(daysMask),
                                 note = cleanNote(note),
-                                remindAt = remind
+                                remindAt = remind,
+                                sortOrder = dao.nextSortOrder()
                             )
                         )
                         HabitReminderScheduler.schedule(getApplication<Application>(), newId, remind)
@@ -359,6 +362,16 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             val date = today.value
             if (done) dao.insertCompletion(CompletionEntity(habitId, date))
             else dao.deleteCompletion(habitId, date)
+        }
+    }
+
+    // Tukar posisi dua kebiasaan (tombol "Pindah ke atas" / "Pindah ke bawah").
+    fun swapOrder(a: HabitWithToday, b: HabitWithToday) {
+        launchSafe {
+            db.withTransaction {
+                dao.setSortOrder(a.id, b.sortOrder)
+                dao.setSortOrder(b.id, a.sortOrder)
+            }
         }
     }
 
