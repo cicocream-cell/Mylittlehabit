@@ -80,6 +80,20 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { dao.observeHabits(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // Kebiasaan yang jadwalnya jatuh pada hari ini. Hanya ini yang dihitung di "X dari N".
+    val todayHabits: StateFlow<List<HabitWithToday>> =
+        combine(habits, today) { list, t ->
+            val d = LocalDate.parse(t)
+            list.filter { isScheduledOn(it.daysMask, d) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // Kebiasaan yang bukan jadwal hari ini: tetap tampil, tapi tidak ikut dihitung.
+    val otherHabits: StateFlow<List<HabitWithToday>> =
+        combine(habits, today) { list, t ->
+            val d = LocalDate.parse(t)
+            list.filter { !isScheduledOn(it.daysMask, d) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     // ---- Streak ----
 
     // habitId -> jadwal hari (bitmask: Sen=1 ... Min=64).
@@ -232,6 +246,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     fun clearEditError() {
         _editError.value = null
     }
+
+    private fun isScheduledOn(mask: Int, date: LocalDate): Boolean =
+        (mask and (1 shl (date.dayOfWeek.value - 1))) != 0
 
     private fun cleanMask(mask: Int): Int =
         (mask and ALL_DAYS).takeIf { it != 0 } ?: ALL_DAYS
