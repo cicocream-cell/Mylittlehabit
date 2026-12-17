@@ -1,0 +1,307 @@
+package com.mylittleprogress
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.mylittleprogress.data.ALL_DAYS
+import com.mylittleprogress.data.AppDatabase
+import com.mylittleprogress.data.CompletionEntity
+import com.mylittleprogress.data.DayCount
+import com.mylittleprogress.data.HabitDays
+import com.mylittleprogress.data.HabitEntity
+import com.mylittleprogress.data.HabitWithToday
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.DayOfWeek
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
+
+class HabitViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val dao = AppDatabase.get(app).habitDao()
+    private val idLocale: Locale = Locale.forLanguageTag("id-ID")
+
+    private val today = MutableStateFlow(LocalDate.now().toString())
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error
+
+    private val _editError = MutableStateFlow<String?>(null)
+    val editError: StateFlow<String?> = _editError
+
+    private val addMutex = Mutex()
+
+    init {
+        // Ganti hari otomatis tepat setelah tengah malam, walau app tetap terbuka.
+        viewModelScope.launch {
+            while (true) {
+                val now = LocalDateTime.now()
+                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
+                delay(Duration.between(now, nextMidnight).toMillis() + 500)
+                refreshDate()
+            }
+        }
+    }
+
+    // Menjalankan operasi database; kegagalan jadi pesan error, bukan crash.
+    private fun launchSafe(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = "Gagal menyimpan. Coba lagi."
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val habits: StateFlow<List<HabitWithToday>> = today
+        .flatMapLatest { dao.observeHabits(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // Kebiasaan yang jadwalnya jatuh pada hari ini. Hanya ini yang dihitung di "X dari N".
+    val todayHabits: StateFlow<List<HabitWithToday>> =
+        combine(habits, today) { list, t ->
+            val d = LocalDate.parse(t)
+            list.filter { isScheduledOn(it.daysMask, d) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // Kebiasaan yang bukan jadwal hari ini: tetap tampil, tapi tidak ikut dihitung.
+    val otherHabits: StateFlow<List<HabitWithToday>> =
+        combine(habits, today) { list, t ->
+            val d = LocalDate.parse(t)
+            list.filter { !isScheduledOn(it.daysMask, d) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // ---- Streak ----
+
+    // habitId -> jadwal hari (bitmask: Sen=1 ... Min=64).
+    val schedules: StateFlow<Map<Long, Int>> = dao.observeSchedules()
+        .map { list -> list.associate { it.id to it.daysMask } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    // habitId -> jumlah hari terjadwal berturut-turut yang dicentang.
+    val streaks: StateFlow<Map<Long, Int>> =
+        combine(today, dao.observeAllCompletions(), schedules) { t, all, masks ->
+            val now = LocalDate.parse(t)
+            all.groupBy { it.habitId }
+                .mapValues { (id, rows) ->
+                    streakOf(rows.map { it.date }.toSet(), now, masks[id] ?: ALL_DAYS)
+                }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    // Hitung mundur dari hari ini. Hari yang bukan jadwalnya dilewati (tidak memutus streak).
+    // Bila hari ini terjadwal tapi belum dicentang, mulai dari kemarin.
+    private fun streakOf(dates: Set<String>, today: LocalDate, mask: Int): Int {
+        if ((mask and ALL_DAYS) == 0) return 0
+        fun scheduled(d: LocalDate) = (mask and (1 shl (d.dayOfWeek.value - 1))) != 0
+
+        var day = today
+        if (scheduled(day) && day.toString() !in dates) day = day.minusDays(1)
+        var count = 0
+        while (true) {
+            if (scheduled(day)) {
+                if (day.toString() in dates) count++ else break
+            }
+            day = day.minusDays(1)
+        }
+        return count
+    }
+
+    // ---- Progres mingguan / bulanan ----
+
+    private val period = MutableStateFlow(Period.WEEK)
+
+    // 0 = periode ini, -1 = periode sebelumnya, dst.
+    private val offset = MutableStateFlow(0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val progress: StateFlow<ProgressState?> =
+        combine(period, offset, today) { p, o, t -> Triple(p, o, LocalDate.parse(t)) }
+            .flatMapLatest { (p, o, todayDate) ->
+                val (start, end) = rangeFor(p, o, todayDate)
+                combine(
+                    dao.observeDayCounts(start.toString(), end.toString()),
+                    dao.observeHabitDays(start.toString(), end.toString())
+                ) { counts, habitDays ->
+                    buildProgress(p, o, todayDate, start, end, counts, habitDays)
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setPeriod(value: Period) {
+        period.value = value
+        offset.value = 0
+    }
+
+    fun previousPeriod() {
+        offset.value -= 1
+    }
+
+    fun nextPeriod() {
+        if (offset.value < 0) offset.value += 1
+    }
+
+    private fun rangeFor(p: Period, o: Int, t: LocalDate): Pair<LocalDate, LocalDate> = when (p) {
+        Period.WEEK -> {
+            val start = t.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).plusWeeks(o.toLong())
+            start to start.plusDays(6)
+        }
+        Period.MONTH -> {
+            val month = YearMonth.from(t).plusMonths(o.toLong())
+            month.atDay(1) to month.atEndOfMonth()
+        }
+    }
+
+    private fun buildProgress(
+        p: Period,
+        o: Int,
+        t: LocalDate,
+        start: LocalDate,
+        end: LocalDate,
+        counts: List<DayCount>,
+        habitDays: List<HabitDays>
+    ): ProgressState {
+        val zone = ZoneId.systemDefault()
+        val createdDates = habitDays.map {
+            Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate()
+        }
+
+        val doneByDate = counts.associate { it.date to it.total }
+        val last = if (end.isAfter(t)) t else end
+        val length = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
+
+        // Jumlah kebiasaan per hari = yang sudah dibuat pada atau sebelum hari itu.
+        val cells = (0 until length).map { i ->
+            val d = start.plusDays(i.toLong())
+            val total = createdDates.count { !it.isAfter(d) }
+            DayCell(
+                date = d,
+                done = minOf(doneByDate[d.toString()] ?: 0, total),
+                total = total,
+                isFuture = d.isAfter(t)
+            )
+        }
+
+        // Hari berlalu per kebiasaan dihitung sejak ia dibuat, bukan sejak awal periode.
+        val stats = habitDays.mapIndexedNotNull { index, h ->
+            val from = maxOf(start, createdDates[index])
+            val elapsed = if (from.isAfter(last)) 0
+            else (ChronoUnit.DAYS.between(from, last) + 1).toInt()
+            if (elapsed == 0) null else HabitStat(h.name, h.days, elapsed)
+        }
+
+        val title = when (p) {
+            Period.WEEK -> {
+                val short = DateTimeFormatter.ofPattern("d MMM", idLocale)
+                val full = DateTimeFormatter.ofPattern("d MMM yyyy", idLocale)
+                "${start.format(short)} \u2013 ${end.format(full)}"
+            }
+            Period.MONTH -> start.format(DateTimeFormatter.ofPattern("MMMM yyyy", idLocale))
+        }
+
+        return ProgressState(
+            period = p,
+            title = title,
+            canGoNext = o < 0,
+            cells = cells,
+            habitStats = stats,
+            doneTotal = cells.filter { !it.isFuture }.sumOf { it.done },
+            possibleTotal = stats.sumOf { it.daysElapsed }
+        )
+    }
+
+    // ---- Hari ini ----
+
+    // Dipanggil saat app dibuka lagi, supaya centang ikut ganti hari setelah lewat tengah malam.
+    fun refreshDate() {
+        today.value = LocalDate.now().toString()
+    }
+
+    fun clearError() {
+        _error.value = null
+    }
+
+    fun clearEditError() {
+        _editError.value = null
+    }
+
+    private fun isScheduledOn(mask: Int, date: LocalDate): Boolean =
+        (mask and (1 shl (date.dayOfWeek.value - 1))) != 0
+
+    private fun cleanMask(mask: Int): Int =
+        (mask and ALL_DAYS).takeIf { it != 0 } ?: ALL_DAYS
+
+    private fun cleanNote(note: String): String = note.trim().take(200)
+
+    fun addHabit(raw: String, daysMask: Int = ALL_DAYS, note: String = "", onAdded: () -> Unit) {
+        val name = raw.trim().take(40)
+        launchSafe {
+            // Mutex mencegah ketukan ganda lolos dari pengecekan nama kembar.
+            addMutex.withLock {
+                when {
+                    name.isEmpty() -> _error.value = "Tulis nama kebiasaan dulu"
+                    dao.countByName(name) > 0 -> _error.value = "Kebiasaan ini sudah ada"
+                    else -> {
+                        dao.insertHabit(
+                            HabitEntity(name = name, daysMask = cleanMask(daysMask), note = cleanNote(note))
+                        )
+                        _error.value = null
+                        onAdded()
+                    }
+                }
+            }
+        }
+    }
+
+    // Ubah nama, catatan, dan jadwal hari sekaligus.
+    fun editHabit(habitId: Long, raw: String, note: String, daysMask: Int, onDone: () -> Unit) {
+        val name = raw.trim().take(40)
+        launchSafe {
+            addMutex.withLock {
+                when {
+                    name.isEmpty() -> _editError.value = "Nama tidak boleh kosong"
+                    dao.countByNameExcept(name, habitId) > 0 -> _editError.value = "Kebiasaan ini sudah ada"
+                    else -> {
+                        dao.updateHabit(habitId, name, cleanNote(note), cleanMask(daysMask))
+                        _editError.value = null
+                        onDone()
+                    }
+                }
+            }
+        }
+    }
+
+    fun setDone(habitId: Long, done: Boolean) {
+        launchSafe {
+            val date = today.value
+            if (done) dao.insertCompletion(CompletionEntity(habitId, date))
+            else dao.deleteCompletion(habitId, date)
+        }
+    }
+
+    fun deleteHabit(habitId: Long) {
+        launchSafe { dao.deleteHabit(habitId) }
+    }
+}
