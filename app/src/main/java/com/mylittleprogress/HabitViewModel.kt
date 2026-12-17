@@ -12,6 +12,8 @@ import com.mylittleprogress.data.HabitInfo
 import com.mylittleprogress.data.HabitEntity
 import com.mylittleprogress.data.HabitWithToday
 import com.mylittleprogress.reminder.HabitReminderScheduler
+import com.mylittleprogress.reminder.ReminderScheduler
+import com.mylittleprogress.reminder.ReminderSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,6 +62,8 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 HabitReminderScheduler.scheduleAll(app)
+                // Pengingat harian juga dipasang ulang.
+                if (ReminderSettings.isEnabled(app)) ReminderScheduler.schedule(app)
             } catch (_: Exception) {
                 // Boleh dilewati.
             }
