@@ -169,7 +169,8 @@ private fun SettingsTab(modifier: Modifier = Modifier) {
 
 @Composable
 private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
-    val habits by vm.habits.collectAsStateWithLifecycle()
+    val habits by vm.todayHabits.collectAsStateWithLifecycle()
+    val otherHabits by vm.otherHabits.collectAsStateWithLifecycle()
     val streaks by vm.streaks.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
@@ -201,10 +202,17 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier
                 )
             }
-            if (habits.isEmpty()) {
+            if (habits.isEmpty() && otherHabits.isEmpty()) {
                 item {
                     Text(
                         "Belum ada kebiasaan. Ketuk Tambah, mulai dari yang kecil.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else if (habits.isEmpty()) {
+                item {
+                    Text(
+                        "Tidak ada kebiasaan terjadwal hari ini. Istirahat dulu.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -228,6 +236,28 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     },
                     onDelete = { toDelete = habit }
                 )
+            }
+            if (otherHabits.isNotEmpty()) {
+                item {
+                    Text(
+                        "Bukan jadwal hari ini",
+                        modifier = Modifier.padding(top = 8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                items(otherHabits, key = { it.id }) { habit ->
+                    HabitRow(
+                        habit = habit,
+                        streak = streaks[habit.id] ?: 0,
+                        onToggle = { vm.setDone(habit.id, it) },
+                        onEdit = {
+                            vm.clearEditError()
+                            toEdit = habit
+                        },
+                        onDelete = { toDelete = habit }
+                    )
+                }
             }
         }
 
