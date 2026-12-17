@@ -172,6 +172,16 @@ private fun SettingsTab(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ReminderCard()
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Cadangan data", fontWeight = FontWeight.Bold)
+                BackupCard(Modifier.padding(top = 4.dp))
+            }
+        }
     }
 }
 
