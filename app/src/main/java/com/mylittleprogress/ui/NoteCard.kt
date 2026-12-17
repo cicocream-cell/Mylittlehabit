@@ -1,6 +1,9 @@
 package com.mylittleprogress.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,10 +43,10 @@ fun NoteCard(modifier: Modifier = Modifier) {
     val notes by vm.notes.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
     val savedText = notes[date] ?: ""
+    var showAll by rememberSaveable { mutableStateOf(false) }
     val older = notes.entries
         .filter { it.key != date }
         .sortedByDescending { it.key }
-        .take(5)
         .map { Pair(it.key, it.value) }
 
     Card(
@@ -68,9 +71,45 @@ fun NoteCard(modifier: Modifier = Modifier) {
             savedText = savedText,
             older = older,
             onSave = { vm.save(date, it) },
+            onShowAll = {
+                open = false
+                showAll = true
+            },
             onClose = { open = false }
         )
     }
+
+    if (showAll) {
+        NoteHistoryDialog(older = older, onClose = { showAll = false })
+    }
+}
+
+// Semua catatan lama, terbaru di atas. Daftar malas supaya tetap ringan walau sudah banyak.
+@Composable
+private fun NoteHistoryDialog(older: List<Pair<String, String>>, onClose: () -> Unit) {
+    val format = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("id-ID"))
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Semua catatan") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(older) { item ->
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            LocalDate.parse(item.first).format(format),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(item.second)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text("Tutup") }
+        }
+    )
 }
 
 @Composable
@@ -78,6 +117,7 @@ private fun NoteDialog(
     savedText: String,
     older: List<Pair<String, String>>,
     onSave: (String) -> Unit,
+    onShowAll: () -> Unit,
     onClose: () -> Unit
 ) {
     var draft by rememberSaveable { mutableStateOf(savedText) }
@@ -101,7 +141,7 @@ private fun NoteDialog(
                 if (older.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
                     Text("Catatan sebelumnya", fontWeight = FontWeight.Bold)
-                    older.forEach { item ->
+                    older.take(5).forEach { item ->
                         Spacer(Modifier.height(8.dp))
                         Text(
                             LocalDate.parse(item.first).format(format),
@@ -109,6 +149,13 @@ private fun NoteDialog(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(item.second)
+                    }
+                    if (older.size > 5) {
+                        TextButton(onClick = {
+                            // Simpan ketikan dulu, supaya tidak hilang saat pindah layar.
+                            onSave(draft)
+                            onShowAll()
+                        }) { Text("Lihat semua (${older.size})") }
                     }
                 }
             }
