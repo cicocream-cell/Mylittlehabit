@@ -86,7 +86,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 val habits = AppDatabase.get(app).habitDao()
                     .observeHabits(LocalDate.now().toString())
                     .first()
-                val left = habits.count { !it.doneToday }
+                val bit = 1 shl (LocalDate.now().dayOfWeek.value - 1)
+                val left = habits.count { !it.doneToday && (it.daysMask and bit) != 0 }
                 if (left > 0) showNotification(app, left)
             } catch (_: Exception) {
                 // Pengingat boleh dilewati sekali, jangan sampai crash.
