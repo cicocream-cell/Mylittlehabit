@@ -176,6 +176,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     var text by rememberSaveable { mutableStateOf("") }
     var noteText by rememberSaveable { mutableStateOf("") }
     var addMask by rememberSaveable { mutableIntStateOf(ALL_DAYS) }
+    var addRemind by rememberSaveable { mutableIntStateOf(-1) }
     var toDelete by remember { mutableStateOf<HabitWithToday?>(null) }
     var toEdit by remember { mutableStateOf<HabitWithToday?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -185,9 +186,12 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         text = ""
         noteText = ""
         addMask = ALL_DAYS
+        addRemind = -1
         vm.clearError()
     }
-    val submit = { vm.addHabit(text, daysMask = addMask, note = noteText) { closeAdd() } }
+    val submit = {
+        vm.addHabit(text, daysMask = addMask, note = noteText, remindAt = addRemind) { closeAdd() }
+    }
 
     Box(modifier) {
         LazyColumn(
@@ -307,6 +311,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     )
                     Text("Hari", style = MaterialTheme.typography.labelLarge)
                     DayPicker(mask = addMask, onChange = { addMask = it })
+                    ReminderTimeField(minutes = addRemind, onChange = { addRemind = it })
                 }
             },
             confirmButton = { TextButton(onClick = { submit() }) { Text("Tambah") } },
@@ -318,8 +323,9 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         var newName by remember(habit.id) { mutableStateOf(habit.name) }
         var newNote by remember(habit.id) { mutableStateOf(habit.note) }
         var newMask by remember(habit.id) { mutableIntStateOf(habit.daysMask) }
+        var newRemind by remember(habit.id) { mutableIntStateOf(habit.remindAt) }
         val editError by vm.editError.collectAsStateWithLifecycle()
-        val save = { vm.editHabit(habit.id, newName, newNote, newMask) { toEdit = null } }
+        val save = { vm.editHabit(habit.id, newName, newNote, newMask, newRemind) { toEdit = null } }
 
         AlertDialog(
             onDismissRequest = {
@@ -361,6 +367,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     )
                     Text("Hari", style = MaterialTheme.typography.labelLarge)
                     DayPicker(mask = newMask, onChange = { newMask = it })
+                    ReminderTimeField(minutes = newRemind, onChange = { newRemind = it })
                 }
             },
             confirmButton = {
@@ -433,6 +440,13 @@ private fun HabitRow(
                 daysLabel(habit.daysMask)?.let { label ->
                     Text(
                         label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (habit.remindAt >= 0) {
+                    Text(
+                        "Ingatkan ${formatMinutes(habit.remindAt)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

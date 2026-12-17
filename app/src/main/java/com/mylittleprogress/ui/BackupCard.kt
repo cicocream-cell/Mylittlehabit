@@ -24,6 +24,7 @@ import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.AppDatabase
 import com.mylittleprogress.data.CompletionEntity
 import com.mylittleprogress.data.HabitEntity
+import com.mylittleprogress.reminder.HabitReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -37,7 +38,8 @@ private data class RestoredHabit(
     val name: String,
     val createdAt: Long,
     val daysMask: Int,
-    val note: String
+    val note: String,
+    val remindAt: Int
 )
 
 private data class RestoredCompletion(val oldHabitId: Long, val date: String)
@@ -62,6 +64,7 @@ object BackupManager {
                 item.put("name", habits[i].name)
                 item.put("daysMask", habits[i].daysMask)
                 item.put("note", habits[i].note)
+                item.put("remindAt", habits[i].remindAt)
                 val created = if (i < info.size && info[i].name == habits[i].name) {
                     info[i].createdAt
                 } else {
@@ -125,8 +128,10 @@ object BackupManager {
                 val mask = (item.optInt("daysMask", ALL_DAYS) and ALL_DAYS)
                     .takeIf { it != 0 } ?: ALL_DAYS
                 val note = item.optString("note", "").trim().take(200)
+                // Cadangan lama belum punya pengingat per kebiasaan: tanpa pengingat.
+                val remindAt = item.optInt("remindAt", -1).takeIf { it in 0 until 1440 } ?: -1
                 restoredHabits.add(
-                    RestoredHabit(item.getLong("id"), name, item.getLong("createdAt"), mask, note)
+                    RestoredHabit(item.getLong("id"), name, item.getLong("createdAt"), mask, note, remindAt)
                 )
             }
 
@@ -145,7 +150,10 @@ object BackupManager {
             // Mulai mengganti data.
             val dao = AppDatabase.get(app).habitDao()
             val existing = dao.observeHabits(LocalDate.now().toString()).first()
-            for (h in existing) dao.deleteHabit(h.id)
+            for (h in existing) {
+                HabitReminderScheduler.cancel(app, h.id)
+                dao.deleteHabit(h.id)
+            }
 
             val idMap = HashMap<Long, Long>()
             for (h in restoredHabits) {
@@ -154,10 +162,12 @@ object BackupManager {
                         name = h.name,
                         createdAt = h.createdAt,
                         daysMask = h.daysMask,
-                        note = h.note
+                        note = h.note,
+                        remindAt = h.remindAt
                     )
                 )
                 idMap[h.oldId] = newId
+                HabitReminderScheduler.schedule(app, newId, h.remindAt)
             }
             for (c in restoredCompletions) {
                 val newId = idMap[c.oldHabitId]
