@@ -16,6 +16,15 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -194,8 +203,67 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         vm.addHabit(text, daysMask = addMask, note = noteText, remindAt = addRemind) { closeAdd() }
     }
 
+    val listState = rememberLazyListState()
+    val reorder = remember(listState) { ReorderState(listState) }
+    val haptic = LocalHapticFeedback.current
+    val latestToday by rememberUpdatedState(habits)
+    val latestOther by rememberUpdatedState(otherHabits)
+    val shownToday = reorder.displayed(0, habits)
+    val shownOther = reorder.displayed(1, otherHabits)
+
+    // Urutan sementara dilepas setelah urutan baru muncul dari database (atau setelah jeda singkat).
+    LaunchedEffect(reorder.order, reorder.draggingId, habits, otherHabits) {
+        val o = reorder.order ?: return@LaunchedEffect
+        if (reorder.draggingId != null) return@LaunchedEffect
+        val dbIds = (if (reorder.section == 0) habits else otherHabits).map { it.id }
+        if (dbIds == o) {
+            reorder.clear()
+        } else {
+            delay(1500)
+            reorder.clear()
+        }
+    }
+
+    // Tekan lama lalu geser ke atas atau bawah untuk mengurutkan. sec: 0 = hari ini, 1 = bukan jadwal hari ini.
+    val rowModifier: (Long, Int) -> Modifier = { id, sec ->
+        val isDragging = reorder.draggingId == id
+        Modifier
+            .zIndex(if (isDragging) 1f else 0f)
+            .pointerInput(id, sec) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val shown = if (sec == 0) {
+                            reorder.displayed(0, latestToday)
+                        } else {
+                            reorder.displayed(1, latestOther)
+                        }
+                        reorder.start(id, sec, shown.map { it.id })
+                    },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        reorder.drag(amount.y)
+                    },
+                    onDragEnd = {
+                        val ids = reorder.end()
+                        if (ids != null) {
+                            vm.reorderSection(ids, if (sec == 0) latestToday else latestOther)
+                        }
+                    },
+                    onDragCancel = { reorder.cancel() }
+                )
+            }
+            .graphicsLayer {
+                translationY = reorder.translationFor(id)
+                val scale = if (isDragging) 1.03f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
+    }
+
     Box(modifier) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -230,7 +298,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     )
                 }
             }
-            itemsIndexed(habits, key = { _, h -> h.id }) { index, habit ->
+            items(shownToday, key = { it.id }) { habit ->
                 HabitRow(
                     habit = habit,
                     streak = streaks[habit.id] ?: 0,
@@ -240,12 +308,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         toEdit = habit
                     },
                     onDelete = { toDelete = habit },
-                    onMoveUp = if (index > 0) {
-                        { vm.swapOrder(habit, habits[index - 1]) }
-                    } else null,
-                    onMoveDown = if (index < habits.lastIndex) {
-                        { vm.swapOrder(habit, habits[index + 1]) }
-                    } else null
+                    modifier = rowModifier(habit.id, 0)
                 )
             }
             if (otherHabits.isNotEmpty()) {
@@ -257,7 +320,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         fontWeight = FontWeight.Bold
                     )
                 }
-                itemsIndexed(otherHabits, key = { _, h -> h.id }) { index, habit ->
+                items(shownOther, key = { it.id }) { habit ->
                     HabitRow(
                         habit = habit,
                         streak = streaks[habit.id] ?: 0,
@@ -267,12 +330,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             toEdit = habit
                         },
                         onDelete = { toDelete = habit },
-                        onMoveUp = if (index > 0) {
-                            { vm.swapOrder(habit, otherHabits[index - 1]) }
-                        } else null,
-                        onMoveDown = if (index < otherHabits.lastIndex) {
-                            { vm.swapOrder(habit, otherHabits[index + 1]) }
-                        } else null
+                        modifier = rowModifier(habit.id, 1)
                     )
                 }
             }
@@ -420,11 +478,10 @@ private fun HabitRow(
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onMoveUp: (() -> Unit)? = null,
-    onMoveDown: (() -> Unit)? = null
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -484,24 +541,6 @@ private fun HabitRow(
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
                 ) { Text("\u22EE") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    onMoveUp?.let { move ->
-                        DropdownMenuItem(
-                            text = { Text("Pindah ke atas") },
-                            onClick = {
-                                menu = false
-                                move()
-                            }
-                        )
-                    }
-                    onMoveDown?.let { move ->
-                        DropdownMenuItem(
-                            text = { Text("Pindah ke bawah") },
-                            onClick = {
-                                menu = false
-                                move()
-                            }
-                        )
-                    }
                     DropdownMenuItem(
                         text = { Text("Ubah") },
                         onClick = {
