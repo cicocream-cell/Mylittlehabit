@@ -10,7 +10,9 @@ import com.mylittleprogress.data.HabitDate
 import com.mylittleprogress.data.HabitInfo
 import com.mylittleprogress.data.HabitEntity
 import com.mylittleprogress.data.HabitWithToday
+import com.mylittleprogress.reminder.HabitReminderScheduler
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +53,14 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     private val addMutex = Mutex()
 
     init {
+        // Pulihkan alarm pengingat per kebiasaan (bisa hilang setelah aplikasi dihentikan paksa).
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                HabitReminderScheduler.scheduleAll(app)
+            } catch (_: Exception) {
+                // Boleh dilewati.
+            }
+        }
         // Ganti hari otomatis tepat setelah tengah malam, walau app tetap terbuka.
         viewModelScope.launch {
             while (true) {
@@ -272,7 +282,15 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun cleanNote(note: String): String = note.trim().take(200)
 
-    fun addHabit(raw: String, daysMask: Int = ALL_DAYS, note: String = "", onAdded: () -> Unit) {
+    private fun cleanRemind(minutes: Int): Int = if (minutes in 0 until 1440) minutes else -1
+
+    fun addHabit(
+        raw: String,
+        daysMask: Int = ALL_DAYS,
+        note: String = "",
+        remindAt: Int = -1,
+        onAdded: () -> Unit
+    ) {
         val name = raw.trim().take(40)
         launchSafe {
             // Mutex mencegah ketukan ganda lolos dari pengecekan nama kembar.
@@ -281,9 +299,16 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                     name.isEmpty() -> _error.value = "Tulis nama kebiasaan dulu"
                     dao.countByName(name) > 0 -> _error.value = "Kebiasaan ini sudah ada"
                     else -> {
-                        dao.insertHabit(
-                            HabitEntity(name = name, daysMask = cleanMask(daysMask), note = cleanNote(note))
+                        val remind = cleanRemind(remindAt)
+                        val newId = dao.insertHabit(
+                            HabitEntity(
+                                name = name,
+                                daysMask = cleanMask(daysMask),
+                                note = cleanNote(note),
+                                remindAt = remind
+                            )
                         )
+                        HabitReminderScheduler.schedule(getApplication<Application>(), newId, remind)
                         _error.value = null
                         onAdded()
                     }
@@ -293,7 +318,14 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // Ubah nama, catatan, dan jadwal hari sekaligus.
-    fun editHabit(habitId: Long, raw: String, note: String, daysMask: Int, onDone: () -> Unit) {
+    fun editHabit(
+        habitId: Long,
+        raw: String,
+        note: String,
+        daysMask: Int,
+        remindAt: Int,
+        onDone: () -> Unit
+    ) {
         val name = raw.trim().take(40)
         launchSafe {
             addMutex.withLock {
@@ -301,7 +333,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                     name.isEmpty() -> _editError.value = "Nama tidak boleh kosong"
                     dao.countByNameExcept(name, habitId) > 0 -> _editError.value = "Kebiasaan ini sudah ada"
                     else -> {
-                        dao.updateHabit(habitId, name, cleanNote(note), cleanMask(daysMask))
+                        val remind = cleanRemind(remindAt)
+                        dao.updateHabit(habitId, name, cleanNote(note), cleanMask(daysMask), remind)
+                        HabitReminderScheduler.schedule(getApplication<Application>(), habitId, remind)
                         _editError.value = null
                         onDone()
                     }
@@ -319,6 +353,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteHabit(habitId: Long) {
-        launchSafe { dao.deleteHabit(habitId) }
+        launchSafe {
+            HabitReminderScheduler.cancel(getApplication<Application>(), habitId)
+            dao.deleteHabit(habitId)
+        }
     }
 }
