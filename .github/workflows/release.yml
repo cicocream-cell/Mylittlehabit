@@ -31,6 +31,18 @@ jobs:
           test -n "$RELEASE_KEYSTORE_BASE64" || { echo "Secret RELEASE_KEYSTORE_BASE64 belum diisi"; exit 1; }
           echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/rilis.p12"
 
+      - name: Cek kunci dan password
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          echo "Panjang password di secret: ${#RELEASE_KEYSTORE_PASSWORD} karakter"
+          if keytool -list -keystore "$RUNNER_TEMP/rilis.p12" -storepass "$RELEASE_KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+            echo "KUNCI DAN PASSWORD COCOK"
+          else
+            echo "KUNCI DAN PASSWORD TIDAK COCOK"
+            exit 1
+          fi
+
       - name: Build APK rilis
         env:
           RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/rilis.p12
