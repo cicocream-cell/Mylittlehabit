@@ -30,9 +30,23 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            // Kunci rilis pribadi dari GitHub Secrets. Tidak ada di dalam kode.
+            val path = System.getenv("RELEASE_KEYSTORE_FILE")
+            if (path != null) {
+                storeFile = file(path)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = "mlp"
+                keyPassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
