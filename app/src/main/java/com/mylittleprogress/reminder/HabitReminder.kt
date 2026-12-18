@@ -54,11 +54,7 @@ object HabitReminderScheduler {
             .withNano(0)
         if (!next.isAfter(now)) next = next.plusDays(1)
         val millis = next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        alarmManager(app).setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            millis,
-            pendingIntent(app, habitId, remindAt)
-        )
+        AlarmSupport.set(app, millis, pendingIntent(app, habitId, remindAt))
     }
 
     fun cancel(context: Context, habitId: Long) {
@@ -127,6 +123,14 @@ class HabitReminderReceiver : BroadcastReceiver() {
     private fun showNotification(context: Context, habitKey: Int, name: String) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
+
+        if (AlarmSettings.isLoud(context)) {
+            AlarmSupport.show(
+                context, NOTIFICATION_ID_BASE + habitKey, "Waktunya: $name", null,
+                AlarmSupport.CHANNEL_HABIT
+            )
+            return
+        }
 
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Pengingat kebiasaan", NotificationManager.IMPORTANCE_DEFAULT)

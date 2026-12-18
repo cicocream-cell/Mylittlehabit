@@ -62,7 +62,7 @@ object ReminderScheduler {
             .withNano(0)
         if (!next.isAfter(now)) next = next.plusDays(1)
         val millis = next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        alarmManager(app).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pendingIntent(app))
+        AlarmSupport.set(app, millis, pendingIntent(app))
     }
 
     fun cancel(context: Context) {
@@ -101,6 +101,16 @@ class ReminderReceiver : BroadcastReceiver() {
     private fun showNotification(context: Context, left: Int) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
+
+        if (AlarmSettings.isLoud(context)) {
+            val text = "Masih ada $left kebiasaan yang belum dicentang hari ini."
+            val quote = Motivation.quote(Motivation.DayMood.REMINDER, LocalDate.now())
+            AlarmSupport.show(
+                context, NOTIFICATION_ID, text,
+                text + System.lineSeparator() + quote, AlarmSupport.CHANNEL_DAILY
+            )
+            return
+        }
 
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Pengingat harian", NotificationManager.IMPORTANCE_DEFAULT)
