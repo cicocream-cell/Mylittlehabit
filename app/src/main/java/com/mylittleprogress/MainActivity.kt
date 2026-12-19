@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MyLittleProgressTheme {
                 HabitScreen(viewModel)
+                UpdatePrompt()
             }
         }
     }
