@@ -1,6 +1,7 @@
 package com.mylittleprogress.ui
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -143,6 +144,34 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
                 ReviewField("$key|good", "Apa yang membaik?")
                 ReviewField("$key|change", "Apa yang mau diubah?")
             }
+
+            TextButton(
+                onClick = {
+                    val label = if (week) "minggu" else "bulan"
+                    val text = buildString {
+                        appendLine("Progres $label ini (${s.title}): ${s.percent}%")
+                        appendLine("${s.doneTotal} dari ${s.possibleTotal} centang selesai.")
+                        if (now != null && before != null) {
+                            val d = now - before
+                            when {
+                                d > 0 -> appendLine("Naik $d poin dari $unit sebelumnya.")
+                                d < 0 -> appendLine("Turun ${-d} poin dari $unit sebelumnya.")
+                                else -> appendLine("Sama dengan $unit sebelumnya.")
+                            }
+                        }
+                        if (best != null && best.days > 0) {
+                            appendLine("Paling konsisten: ${best.name} (${best.days}/${best.daysElapsed})")
+                        }
+                        append("— My Little Progress")
+                    }
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    context.startActivity(Intent.createChooser(send, "Bagikan ringkasan"))
+                },
+                modifier = Modifier.padding(top = 4.dp)
+            ) { Text("Bagikan ringkasan") }
         }
     }
 }
