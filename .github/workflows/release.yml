@@ -35,7 +35,7 @@ jobs:
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
         run: |
-          echo "Panjang password di secret: ${#RELEASE_KEYSTORE_PASSWORD} karakter"
+          
           if keytool -list -keystore "$RUNNER_TEMP/rilis.p12" -storepass "$RELEASE_KEYSTORE_PASSWORD" > /dev/null 2>&1; then
             echo "KUNCI DAN PASSWORD COCOK"
           else
