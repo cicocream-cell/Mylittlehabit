@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import com.mylittleprogress.ui.AchievementCelebration
+import com.mylittleprogress.ui.AppBackground
 import com.mylittleprogress.ui.AutoBackup
 import com.mylittleprogress.ui.HabitScreen
 import com.mylittleprogress.ui.LockedIntro
@@ -57,6 +58,7 @@ class MainActivity : FragmentActivity() {
                 var onboarding by rememberSaveable {
                     mutableStateOf(OnboardingState.shouldShow(this@MainActivity))
                 }
+                AppBackground {
                 if (locked) {
                     LockedIntro(onUnlock = { promptUnlock() })
                 } else if (onboarding) {
@@ -70,6 +72,7 @@ class MainActivity : FragmentActivity() {
                         AchievementCelebration(viewModel)
                         UpdatePrompt()
                     }
+                }
                 }
             }
         }
