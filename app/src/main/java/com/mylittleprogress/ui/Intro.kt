@@ -1,6 +1,5 @@
 package com.mylittleprogress.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -10,7 +9,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +67,11 @@ fun LockedIntro(onUnlock: () -> Unit) {
         animationSpec = tween(600, easing = FastOutSlowInEasing),
         label = "lockAppear"
     )
+    val buttonAlpha by animateFloatAsState(
+        targetValue = if (showButton) 1f else 0f,
+        animationSpec = tween(400),
+        label = "lockButton"
+    )
     val pulse by rememberInfiniteTransition(label = "lockPulse").animateFloat(
         initialValue = 0.4f,
         targetValue = 1f,
@@ -123,8 +126,12 @@ fun LockedIntro(onUnlock: () -> Unit) {
             )
             Spacer(Modifier.height(24.dp))
             Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
-                AnimatedVisibility(visible = showButton, enter = fadeIn(tween(400))) {
-                    Button(onClick = onUnlock) { Text("Buka kunci") }
+                Button(
+                    onClick = onUnlock,
+                    enabled = showButton,
+                    modifier = Modifier.graphicsLayer { alpha = buttonAlpha }
+                ) {
+                    Text("Buka kunci")
                 }
             }
         }
