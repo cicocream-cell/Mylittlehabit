@@ -1,6 +1,7 @@
 package com.mylittleprogress.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.AlertDialog
@@ -44,21 +45,34 @@ import com.mylittleprogress.OverviewState
 fun OverviewCards(vm: HabitViewModel) {
     val state by vm.overview.collectAsStateWithLifecycle()
     val o = state ?: return
+    SettingsLabel("Gelar dan pencapaian")
     RankCard(o)
-    HeatmapCard(o)
     AchievementsCard(o.achievements)
+    SettingsLabel("Riwayat")
+    HeatmapCard(o)
 }
 
 @Composable
 private fun HeatmapCard(o: OverviewState) {
     val track = MaterialTheme.colorScheme.surfaceVariant
+    var expanded by remember { mutableStateOf(true) }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Aktivitas 16 minggu terakhir", fontWeight = FontWeight.Bold)
+        Column(Modifier.padding(16.dp).animateContentSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Aktivitas 16 minggu terakhir",
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "Sembunyikan" else "Tampilkan")
+                }
+            }
+            if (expanded) {
             Spacer(Modifier.height(10.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -91,6 +105,7 @@ private fun HeatmapCard(o: OverviewState) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            }
             Spacer(Modifier.height(10.dp))
             Row {
                 StatBlock("${o.perfectDays}", "hari sempurna", Modifier.weight(1f))
@@ -122,12 +137,14 @@ private fun StatBlock(value: String, label: String, modifier: Modifier = Modifie
 private fun AchievementsCard(items: List<Achievement>) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf<Achievement?>(null) }
+    var expanded by remember { mutableStateOf(false) }
+    val visible = if (expanded) items else items.take(6)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(16.dp).animateContentSize()) {
             Text("Pencapaian", fontWeight = FontWeight.Bold)
             Text(
                 "${items.count { it.unlocked }} dari ${items.size} terbuka. Ketuk lencana untuk detailnya.",
@@ -136,13 +153,21 @@ private fun AchievementsCard(items: List<Achievement>) {
             )
             Spacer(Modifier.height(16.dp))
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                items.chunked(3).forEach { rowItems ->
+                visible.chunked(3).forEach { rowItems ->
                     Row(Modifier.fillMaxWidth()) {
                         rowItems.forEach { a ->
                             BadgeItem(a, Modifier.weight(1f)) { selected = a }
                         }
                         repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
+                }
+            }
+            if (items.size > 6) {
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(if (expanded) "Tampilkan lebih sedikit" else "Lihat semua (${items.size})")
                 }
             }
         }
