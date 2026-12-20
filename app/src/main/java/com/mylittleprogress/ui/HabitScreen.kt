@@ -93,7 +93,7 @@ fun HabitScreen(vm: HabitViewModel) {
     val pager = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { inner ->
+    Scaffold(containerColor = Color.Transparent) { inner ->
         Column(
             modifier = Modifier
                 .padding(inner)

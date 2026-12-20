@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -123,10 +124,12 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 
     val last = pager.currentPage == 2
 
+    AppBackground {
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        color = Color.Transparent
     ) {
+        SlowGlow()
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -209,5 +212,6 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 Text(if (last) "Nanti saja" else "Lewati")
             }
         }
+    }
     }
 }
