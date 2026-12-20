@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import com.mylittleprogress.ui.AchievementCelebration
 import com.mylittleprogress.ui.AutoBackup
 import com.mylittleprogress.ui.HabitScreen
 import com.mylittleprogress.ui.MyLittleProgressTheme
@@ -47,6 +48,7 @@ class MainActivity : FragmentActivity() {
                     LockedScreen(onUnlock = { promptUnlock() })
                 } else {
                     HabitScreen(viewModel)
+                    AchievementCelebration(viewModel)
                     UpdatePrompt()
                 }
             }
