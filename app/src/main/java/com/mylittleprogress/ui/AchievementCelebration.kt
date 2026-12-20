@@ -94,25 +94,110 @@ fun AchievementCelebration(vm: HabitViewModel) {
     }
 }
 
-internal fun celebrationLine(title: String): String = when (title) {
-    "Langkah pertama" -> "Awal yang baik. Semua kebiasaan besar dimulai dari satu centang."
-    "10 centang" -> "Sepuluh langkah kecil sudah kamu kumpulkan."
-    "100 centang" -> "Seratus kali kamu menepati janji pada dirimu sendiri."
-    "500 centang" -> "Lima ratus langkah. Ini sudah bukan kebetulan, ini kebiasaan."
-    "Streak 7 hari" -> "Seminggu penuh konsisten. Ritmemu mulai terbentuk."
-    "Streak 30 hari" -> "Sebulan tanpa putus. Kamu layak bangga dengan dirimu."
-    "Streak 100 hari" -> "Seratus hari. Kamu membuktikan bahwa kamu bisa diandalkan."
-    "7 hari sempurna" -> "Tujuh hari tuntas semuanya. Kerja yang rapi."
-    "30 hari sempurna" -> "Tiga puluh hari sempurna. Luar biasa."
-    "Bangkit lagi" -> "Streakmu sempat putus, dan kamu kembali. Itu yang membuat konsistensi bertahan."
-    "Bangkit 3 kali" -> "Tiga kali bangkit. Kamu tidak berhenti, kamu selalu kembali."
-    else -> "Satu pencapaian baru terbuka. Terus lanjut, pelan tapi pasti."
+private val celebrationPools: Map<String, List<String>> = mapOf(
+    "Langkah pertama" to listOf(
+        "Awal yang baik. Semua kebiasaan besar dimulai dari satu centang.",
+        "Satu centang pertama sudah kamu ambil. Itu bagian yang paling sulit.",
+        "Kamu sudah mulai, dan itu lebih dari yang kebanyakan orang lakukan.",
+        "Halaman pertama selesai ditulis. Sisanya tinggal dilanjutkan.",
+        "Langkah pertama selalu terasa kecil, tapi dari sinilah semuanya tumbuh."
+    ),
+    "10 centang" to listOf(
+        "Sepuluh langkah kecil sudah kamu kumpulkan.",
+        "Sepuluh kali kamu memilih untuk hadir. Mulai terasa nyata.",
+        "Angkanya kecil, tapi artinya besar: kamu tidak berhenti di hari pertama.",
+        "Sepuluh centang. Fondasimu mulai terbentuk.",
+        "Sudah sepuluh kali kamu menepati janji pada dirimu sendiri."
+    ),
+    "100 centang" to listOf(
+        "Seratus kali kamu menepati janji pada dirimu sendiri.",
+        "Seratus centang. Bukan soal cepat, tapi soal terus kembali.",
+        "Seratus langkah kecil kini jadi jejak yang bisa kamu lihat.",
+        "Angka seratus ini dibangun dari hari-hari biasa yang kamu pilih untuk dijalani.",
+        "Seratus kali kamu berusaha. Itu layak dirayakan."
+    ),
+    "500 centang" to listOf(
+        "Lima ratus langkah. Ini sudah bukan kebetulan, ini kebiasaan.",
+        "Lima ratus centang berarti lima ratus keputusan kecil yang kamu ambil sendiri.",
+        "Perjalananmu sudah jauh. Lihat ke belakang sebentar, lalu lanjutkan.",
+        "Konsistensi sebanyak ini hanya datang dari kesabaran. Hebat.",
+        "Lima ratus kali kamu hadir untuk dirimu sendiri."
+    ),
+    "Streak 7 hari" to listOf(
+        "Seminggu penuh konsisten. Ritmemu mulai terbentuk.",
+        "Tujuh hari berturut-turut. Kebiasaan ini mulai punya tempat di harimu.",
+        "Satu minggu tanpa putus. Pertahankan pelan-pelan.",
+        "Tujuh hari, tujuh keputusan yang sama. Itu kekuatan yang tenang.",
+        "Seminggu sudah terlewati dengan baik. Besok kita lanjut lagi."
+    ),
+    "Streak 30 hari" to listOf(
+        "Sebulan tanpa putus. Kamu layak bangga dengan dirimu.",
+        "Tiga puluh hari. Yang tadinya usaha kini mulai jadi bagian dari dirimu.",
+        "Satu bulan penuh. Ini bukti bahwa kamu bisa diandalkan.",
+        "Tiga puluh hari berturut-turut, tanpa perlu sempurna, hanya perlu hadir.",
+        "Sebulan konsisten. Kebiasaan ini sudah punya akar."
+    ),
+    "Streak 100 hari" to listOf(
+        "Seratus hari. Kamu membuktikan bahwa kamu bisa diandalkan.",
+        "Seratus hari berturut-turut. Ini sudah jadi bagian dari dirimu.",
+        "Lebih dari tiga bulan kamu menjaga satu kebiasaan. Luar biasa.",
+        "Seratus hari tanpa putus adalah hasil dari kesabaran yang diulang.",
+        "Banyak yang memulai, sedikit yang sampai seratus hari. Kamu sampai."
+    ),
+    "7 hari sempurna" to listOf(
+        "Tujuh hari tuntas semuanya. Kerja yang rapi.",
+        "Tujuh hari ketika tidak ada yang tertinggal. Rapi sekali.",
+        "Tujuh hari sempurna. Kamu menyelesaikan semua yang kamu rencanakan.",
+        "Tujuh kali kamu menutup hari dengan semua tercentang.",
+        "Hari-hari tanpa sisa itu mulai bertambah. Pertahankan ritmenya."
+    ),
+    "30 hari sempurna" to listOf(
+        "Tiga puluh hari sempurna. Luar biasa.",
+        "Tiga puluh hari kamu menutup dengan semua tercentang. Itu disiplin yang tenang.",
+        "Tiga puluh kali kamu menyelesaikan semuanya. Hebat.",
+        "Hari-hari sempurna ini dibangun satu per satu. Kamu sudah sampai tiga puluh.",
+        "Tiga puluh hari tuntas. Kamu merawat dirimu dengan sungguh-sungguh."
+    ),
+    "Bangkit lagi" to listOf(
+        "Streakmu sempat putus, dan kamu kembali. Itu yang membuat konsistensi bertahan.",
+        "Jatuh itu wajar. Kamu memilih bangkit, dan itu yang terpenting.",
+        "Kamu kembali setelah berhenti. Itu keberanian kecil yang sering terlupa.",
+        "Streak yang putus tidak menghapus usahamu. Kamu membangunnya lagi.",
+        "Bangkit lagi itu tidak mudah. Kamu melakukannya."
+    ),
+    "Bangkit 3 kali" to listOf(
+        "Tiga kali bangkit. Kamu tidak berhenti, kamu selalu kembali.",
+        "Tiga kali jatuh, tiga kali kembali. Itu ketangguhan.",
+        "Kamu sudah tiga kali membuktikan bahwa berhenti sebentar bukan akhir.",
+        "Kembali lagi dan lagi, itu yang membedakan. Hebat.",
+        "Tiga kali bangkit berarti kamu benar-benar tidak menyerah."
+    )
+)
+
+private val genericLines = listOf(
+    "Satu pencapaian baru terbuka. Terus lanjut, pelan tapi pasti.",
+    "Pencapaian baru untukmu. Langkah kecil yang konsisten memang berarti.",
+    "Kamu membuka satu pencapaian lagi. Nikmati prosesnya."
+)
+
+/** Memilih kalimat apresiasi acak, dan tidak sama dengan yang terakhir dipakai untuk pencapaian itu. */
+internal fun celebrationLine(context: Context, title: String): String {
+    val pool = celebrationPools[title] ?: genericLines
+    val prefs = context.applicationContext
+        .getSharedPreferences("achievement_prefs", Context.MODE_PRIVATE)
+    val key = "line_$title"
+    val last = prefs.getInt(key, -1)
+    val choices = pool.indices.filter { it != last }.ifEmpty { pool.indices.toList() }
+    val index = choices.random()
+    prefs.edit().putInt(key, index).apply()
+    return pool[index]
 }
 
 @Composable
 private fun CelebrationDialog(a: Achievement, onDismiss: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val line = remember(a.title) { celebrationLine(context, a.title) }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(a.title) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -163,7 +248,7 @@ private fun CelebrationDialog(a: Achievement, onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    celebrationLine(a.title),
+                    line,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -173,7 +258,7 @@ private fun CelebrationDialog(a: Achievement, onDismiss: () -> Unit) {
                     Text("Lanjut")
                 }
                 TextButton(
-                    onClick = { ShareCard.share(context, a, celebrationLine(a.title)) },
+                    onClick = { ShareCard.share(context, a, line) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Bagikan sebagai gambar")

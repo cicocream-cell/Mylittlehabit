@@ -148,12 +148,13 @@ private fun AchievementsCard(items: List<Achievement>) {
     }
 
     selected?.let { a ->
+        val line = remember(a.title) { celebrationLine(context, a.title) }
         AlertDialog(
             onDismissRequest = { selected = null },
             confirmButton = { TextButton(onClick = { selected = null }) { Text("Tutup") } },
             dismissButton = {
                 if (a.unlocked) {
-                    TextButton(onClick = { ShareCard.share(context, a, celebrationLine(a.title)) }) {
+                    TextButton(onClick = { ShareCard.share(context, a, line) }) {
                         Text("Bagikan")
                     }
                 }
@@ -161,7 +162,7 @@ private fun AchievementsCard(items: List<Achievement>) {
             title = { Text(a.title) },
             text = {
                 Text(
-                    if (a.unlocked) "${a.description}\n\nSudah terbuka. Selamat!"
+                    if (a.unlocked) "${a.description}\n\n${line}"
                     else "${a.description}\n\nProgres: ${a.current} dari ${a.target}"
                 )
             }
