@@ -94,6 +94,33 @@ object Overview {
             return best
         }
         val bestStreak = habits.maxOfOrNull { longestStreak(it) } ?: 0
+
+        // Bangkit lagi: setelah streak minimal 3 hari putus, kebiasaan yang sama kembali
+        // mencapai 3 hari berturut-turut. Hari ini yang belum dicentang tidak dianggap putus.
+        fun comebacksOf(h: HabitInfo): Int {
+            val set = doneDates[h.id] ?: return 0
+            var d = createdOf[h.id] ?: return 0
+            var run = 0
+            var broken = false
+            var count = 0
+            while (!d.isAfter(today)) {
+                if (scheduledOnDay(h.daysMask, d)) {
+                    if (d.toString() in set) {
+                        run++
+                        if (run == 3 && broken) {
+                            count++
+                            broken = false
+                        }
+                    } else if (d != today) {
+                        if (run >= 3) broken = true
+                        run = 0
+                    }
+                }
+                d = d.plusDays(1)
+            }
+            return count
+        }
+        val comebacks = habits.sumOf { comebacksOf(it) }
         val total = completions.size
 
         val achievements = listOf(
@@ -105,7 +132,9 @@ object Overview {
             Achievement("Streak 30 hari", "Satu kebiasaan, 30 hari terjadwal berturut-turut", bestStreak, 30),
             Achievement("Streak 100 hari", "Satu kebiasaan, 100 hari terjadwal berturut-turut", bestStreak, 100),
             Achievement("7 hari sempurna", "Semua kebiasaan hari itu selesai, 7 kali", perfect, 7),
-            Achievement("30 hari sempurna", "Semua kebiasaan hari itu selesai, 30 kali", perfect, 30)
+            Achievement("30 hari sempurna", "Semua kebiasaan hari itu selesai, 30 kali", perfect, 30),
+            Achievement("Bangkit lagi", "Streak sempat putus, lalu kamu kembali dan membangunnya lagi hingga 3 hari", comebacks, 1),
+            Achievement("Bangkit 3 kali", "Tiga kali kembali setelah streak putus. Jatuh itu wajar, kembali itu yang penting", comebacks, 3)
         )
 
         return OverviewState(
