@@ -2,6 +2,7 @@ package com.mylittleprogress.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -803,32 +804,66 @@ private fun MonthGrid(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
 
 @Composable
 private fun HabitStatsCard(s: ProgressState) {
+    val limit = 3
+    var expanded by remember { mutableStateOf(false) }
+    val total = s.habitStats.size
+    val shown = if (expanded) s.habitStats else s.habitStats.take(limit)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Per kebiasaan", fontWeight = FontWeight.Bold)
-            if (s.habitStats.isEmpty()) {
+        Column(
+            modifier = Modifier
+                .padding(16.dp)
+                .animateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Per kebiasaan", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (total > limit) {
+                    Text(
+                        "$total kebiasaan",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (total == 0) {
                 Text("Belum ada kebiasaan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            s.habitStats.forEach { h ->
+            shown.forEach { h ->
                 val ratio: Float = if (h.daysElapsed > 0) {
                     h.days.toFloat().div(h.daysElapsed.toFloat())
                 } else {
                     0f
                 }
                 Column {
-                    Row {
-                        Text(h.name, modifier = Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "${h.days} dari ${h.daysElapsed} hari",
+                            h.name,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "${h.days}/${h.daysElapsed} hari",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     SmoothProgressBar(progress = ratio)
+                }
+            }
+            if (total > limit) {
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(if (expanded) "Tampilkan lebih sedikit" else "Lihat semua ($total)")
                 }
             }
         }
