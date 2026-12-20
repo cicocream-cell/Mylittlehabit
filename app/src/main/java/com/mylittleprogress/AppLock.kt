@@ -1,6 +1,9 @@
 package com.mylittleprogress
 
 import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -33,11 +36,46 @@ object AppLock {
         BiometricManager.from(context).canAuthenticate(AUTH) ==
             BiometricManager.BIOMETRIC_SUCCESS
 
+    private const val BIO = BiometricManager.Authenticators.BIOMETRIC_WEAK
+
+    /**
+     * Tampilkan sidik jari/wajah lebih dulu (dengan tombol "Pakai PIN HP").
+     * Kalau tombol itu ditekan, atau HP tidak punya biometrik, pakai PIN/pola/sandi layar.
+     */
     fun authenticate(
         activity: FragmentActivity,
         title: String,
         onSuccess: () -> Unit,
         onFail: () -> Unit = {}
+    ) {
+        val biometricReady =
+            BiometricManager.from(activity).canAuthenticate(BIO) == BiometricManager.BIOMETRIC_SUCCESS
+        if (!biometricReady) {
+            show(activity, title, AUTH, null, onSuccess) { onFail() }
+            return
+        }
+        show(activity, title, BIO, "Pakai PIN HP", onSuccess) { code ->
+            if (code == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
+                // Beri jeda singkat supaya dialog pertama selesai tertutup.
+                Handler(Looper.getMainLooper()).post {
+                    val credential =
+                        if (Build.VERSION.SDK_INT >= 30) BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                        else AUTH
+                    show(activity, title, credential, null, onSuccess) { onFail() }
+                }
+            } else {
+                onFail()
+            }
+        }
+    }
+
+    private fun show(
+        activity: FragmentActivity,
+        title: String,
+        authenticators: Int,
+        negativeText: String?,
+        onSuccess: () -> Unit,
+        onError: (Int) -> Unit
     ) {
         val executor = ContextCompat.getMainExecutor(activity)
         val callback = object : BiometricPrompt.AuthenticationCallback() {
@@ -46,13 +84,13 @@ object AppLock {
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                onFail()
+                onError(errorCode)
             }
         }
-        val info = BiometricPrompt.PromptInfo.Builder()
+        val builder = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
-            .setAllowedAuthenticators(AUTH)
-            .build()
-        BiometricPrompt(activity, executor, callback).authenticate(info)
+            .setAllowedAuthenticators(authenticators)
+        if (negativeText != null) builder.setNegativeButtonText(negativeText)
+        BiometricPrompt(activity, executor, callback).authenticate(builder.build())
     }
 }
