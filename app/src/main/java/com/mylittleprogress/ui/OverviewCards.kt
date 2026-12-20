@@ -1,6 +1,16 @@
 package com.mylittleprogress.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,71 +118,100 @@ private fun StatBlock(value: String, label: String, modifier: Modifier = Modifie
 
 @Composable
 private fun AchievementsCard(items: List<Achievement>) {
+    var selected by remember { mutableStateOf<Achievement?>(null) }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Text("Pencapaian", fontWeight = FontWeight.Bold)
             Text(
-                "${items.count { it.unlocked }} dari ${items.size} terbuka",
+                "${items.count { it.unlocked }} dari ${items.size} terbuka. Ketuk lencana untuk detailnya.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            items.forEach { AchievementRow(it) }
+            Spacer(Modifier.height(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                items.chunked(3).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth()) {
+                        rowItems.forEach { a ->
+                            BadgeItem(a, Modifier.weight(1f)) { selected = a }
+                        }
+                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
         }
+    }
+
+    selected?.let { a ->
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text("Tutup") } },
+            title = { Text(a.title) },
+            text = {
+                Text(
+                    if (a.unlocked) "${a.description}\n\nSudah terbuka. Selamat!"
+                    else "${a.description}\n\nProgres: ${a.current} dari ${a.target}"
+                )
+            }
+        )
     }
 }
 
+private fun badgeUnit(a: Achievement): String = when {
+    a.title == "Langkah pertama" -> "langkah pertama"
+    a.title.startsWith("Streak") -> "hari streak"
+    a.title.contains("sempurna") -> "hari sempurna"
+    else -> "centang"
+}
+
 @Composable
-private fun AchievementRow(a: Achievement) {
+private fun BadgeItem(a: Achievement, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .background(
-                        if (a.unlocked) primary else MaterialTheme.colorScheme.surfaceVariant,
-                        CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (a.unlocked) {
-                    Text(
-                        "\u2713",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 12.dp)
-            ) {
-                Text(
-                    a.title,
-                    fontWeight = FontWeight.Medium,
-                    color = if (a.unlocked) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    a.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+    val progress by animateFloatAsState(
+        targetValue = a.fraction,
+        animationSpec = tween(600),
+        label = "badgeRing"
+    )
+    Column(
+        modifier = modifier.pressScale(onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+            if (a.unlocked) {
+                Box(Modifier.fillMaxSize().background(primary, CircleShape))
+            } else {
+                CircularProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxSize(),
+                    color = primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    strokeWidth = 4.dp
                 )
             }
             Text(
-                if (a.unlocked) "Selesai" else "${a.current} / ${a.target}",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (a.unlocked) primary else MaterialTheme.colorScheme.onSurfaceVariant
+                "${a.target}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (a.unlocked) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        if (!a.unlocked) {
-            Spacer(Modifier.height(6.dp))
-            SmoothProgressBar(progress = a.fraction, modifier = Modifier.padding(start = 38.dp))
-        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            badgeUnit(a),
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            color = if (a.unlocked) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            if (a.unlocked) "Terbuka" else "${a.current}/${a.target}",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (a.unlocked) primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
