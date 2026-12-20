@@ -45,7 +45,13 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Perkecil dan acak kode di APK rilis. Build debug (tiap push) tidak terpengaruh.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.getByName("release")
         }
     }
