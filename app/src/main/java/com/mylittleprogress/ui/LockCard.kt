@@ -1,5 +1,7 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.layout.Column
@@ -54,6 +56,7 @@ fun LockCard(modifier: Modifier = Modifier) {
                     )
                 }
                 Switch(
+                    modifier = Modifier.semantics { contentDescription = "Kunci aplikasi" },
                     checked = enabled,
                     onCheckedChange = { want ->
                         if (activity == null) {

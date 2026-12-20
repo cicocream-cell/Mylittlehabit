@@ -1,5 +1,8 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -89,11 +92,16 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { toggle(h) }
+                            .heightIn(min = 48.dp)
+                            .toggleable(
+                                value = h.doneToday,
+                                role = Role.Checkbox,
+                                onValueChange = { toggle(h) }
+                            )
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Checkbox(checked = h.doneToday, onCheckedChange = { toggle(h) })
+                        Checkbox(checked = h.doneToday, onCheckedChange = null)
                         Text(h.name, modifier = Modifier.padding(start = 4.dp))
                     }
                 }

@@ -1,5 +1,10 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateContentSize
@@ -183,6 +188,8 @@ private fun SettingsTab(modifier: Modifier = Modifier) {
         ReminderCard()
         SettingsLabel("Keamanan")
         LockCard()
+        SettingsLabel("Aksesibilitas")
+        AccessibilityCard()
         SettingsLabel("Data")
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -519,7 +526,8 @@ private fun HabitRow(
             CheckDot(
                 done = habit.doneToday,
                 onToggle = { onToggle(!habit.doneToday) },
-                modifier = Modifier.padding(8.dp)
+                modifier = Modifier.padding(2.dp),
+                label = habit.name
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -709,13 +717,19 @@ private fun WeekBars(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clickable(enabled = !c.isFuture) { onDayClick(c.date) },
+                    .clickable(
+                        enabled = !c.isFuture,
+                        role = Role.Button,
+                        onClickLabel = "Ubah centang hari ini"
+                    ) { onDayClick(c.date) }
+                    .semantics { contentDescription = c.a11yLabel() },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom
             ) {
                 if (!c.isFuture) {
                     Text(
                         "${c.done}",
+                        modifier = Modifier.clearAndSetSemantics { },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -733,6 +747,7 @@ private fun WeekBars(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     dayLabels[c.date.dayOfWeek.value - 1],
+                    modifier = Modifier.clearAndSetSemantics { },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -779,11 +794,17 @@ private fun MonthGrid(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
                                 .weight(1f)
                                 .aspectRatio(1f)
                                 .background(bg, RoundedCornerShape(8.dp))
-                                .clickable(enabled = !c.isFuture) { onDayClick(c.date) },
+                                .clickable(
+                                    enabled = !c.isFuture,
+                                    role = Role.Button,
+                                    onClickLabel = "Ubah centang hari ini"
+                                ) { onDayClick(c.date) }
+                                .semantics { contentDescription = c.a11yLabel() },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 "${c.date.dayOfMonth}",
+                                modifier = Modifier.clearAndSetSemantics { },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (filled && c.fraction > 0.55f) MaterialTheme.colorScheme.onPrimary
                                 else MaterialTheme.colorScheme.onSurface
@@ -898,18 +919,23 @@ private fun DayToggle(index: Int, mask: Int, onChange: (Int) -> Unit, modifier: 
     val label = dayLabels[index]
     Box(
         modifier = modifier
-            .height(40.dp)
+            .height(48.dp)
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.surfaceVariant,
                 RoundedCornerShape(10.dp)
             )
-            .clickable {
-                val next = mask xor (1 shl index)
-                if (next != 0) onChange(next)
-            }
+            .toggleable(
+                value = selected,
+                role = Role.Checkbox,
+                onValueChange = {
+                    val next = mask xor (1 shl index)
+                    if (next != 0) onChange(next)
+                }
+            )
             .semantics {
-                contentDescription = if (selected) "$label, dipilih" else "$label, tidak dipilih"
+                contentDescription = fullDayNames[index]
+                stateDescription = if (selected) "dipilih" else "tidak dipilih"
             },
         contentAlignment = Alignment.Center
     ) {

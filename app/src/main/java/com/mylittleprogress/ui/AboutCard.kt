@@ -1,5 +1,7 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +45,9 @@ fun SettingsLabel(text: String) {
         text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+        modifier = Modifier
+            .padding(start = 4.dp, top = 4.dp)
+            .semantics { heading() }
     )
 }
 

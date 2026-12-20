@@ -213,7 +213,7 @@ private fun BadgeItem(a: Achievement, modifier: Modifier = Modifier, onClick: ()
         label = "badgeRing"
     )
     Column(
-        modifier = modifier.pressScale(onClick),
+        modifier = modifier.pressScale(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {

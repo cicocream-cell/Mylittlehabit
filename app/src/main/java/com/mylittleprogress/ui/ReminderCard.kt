@@ -1,5 +1,7 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -79,6 +81,7 @@ fun ReminderCard(modifier: Modifier = Modifier) {
                 Text("%02d.%02d".format(hour, minute))
             }
             Switch(
+                modifier = Modifier.semantics { contentDescription = "Pengingat harian" },
                 checked = enabled,
                 onCheckedChange = { on ->
                     if (!on) {
@@ -108,6 +111,7 @@ fun ReminderCard(modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodyMedium
             )
             Switch(
+                modifier = Modifier.semantics { contentDescription = "Mode alarm, bunyi keras layar penuh" },
                 checked = loud,
                 onCheckedChange = { on ->
                     loud = on
