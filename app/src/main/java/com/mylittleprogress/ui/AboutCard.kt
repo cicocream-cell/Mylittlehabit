@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.mylittleprogress.UpdateInfo
 import com.mylittleprogress.checkForUpdate
 import kotlinx.coroutines.launch
@@ -56,6 +58,7 @@ fun AboutCard(modifier: Modifier = Modifier) {
             ""
         }
     }
+    var showIntro by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -123,6 +126,7 @@ fun AboutCard(modifier: Modifier = Modifier) {
                 }
                 TextButton(onClick = { open(REPO_URL) }) { Text("Halaman GitHub") }
             }
+            TextButton(onClick = { showIntro = true }) { Text("Lihat pengenalan aplikasi") }
             status?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -135,6 +139,15 @@ fun AboutCard(modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = { open(info.pageUrl) }) { Text("Unduh versi ${info.version}") }
             }
+        }
+    }
+
+    if (showIntro) {
+        Dialog(
+            onDismissRequest = { showIntro = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            OnboardingScreen(onFinish = { showIntro = false })
         }
     }
 }

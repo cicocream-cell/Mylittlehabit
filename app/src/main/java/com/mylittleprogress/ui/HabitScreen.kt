@@ -294,9 +294,11 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             }
             if (habits.isEmpty() && otherHabits.isEmpty()) {
                 item {
-                    Text(
-                        "Belum ada kebiasaan. Ketuk Tambah, mulai dari yang kecil.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    EmptyState(
+                        title = "Mulai dari satu langkah kecil",
+                        body = "Tambahkan kebiasaan pertamamu, misalnya minum air atau jalan 10 menit.",
+                        actionLabel = "Tambah kebiasaan pertama",
+                        onAction = { adding = true }
                     )
                 }
             } else if (habits.isEmpty()) {
@@ -660,7 +662,7 @@ private fun SummaryCard(s: ProgressState) {
         Column(Modifier.padding(16.dp)) {
             if (s.possibleTotal == 0) {
                 Text(
-                    "Belum ada kebiasaan untuk dicatat.",
+                    "Belum ada kebiasaan. Tambahkan di tab Hari ini, lalu kemajuanmu muncul di sini.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
