@@ -5,6 +5,9 @@ import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.mylittleprogress.ui.OnboardingScreen
+import com.mylittleprogress.ui.OnboardingState
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,8 +49,16 @@ class MainActivity : FragmentActivity() {
         locked = lockActive() && !sessionUnlocked
         setContent {
             MyLittleProgressTheme {
+                var onboarding by rememberSaveable {
+                    mutableStateOf(OnboardingState.shouldShow(this@MainActivity))
+                }
                 if (locked) {
                     LockedScreen(onUnlock = { promptUnlock() })
+                } else if (onboarding) {
+                    OnboardingScreen(onFinish = {
+                        OnboardingState.setDone(this@MainActivity)
+                        onboarding = false
+                    })
                 } else {
                     HabitScreen(viewModel)
                     AchievementCelebration(viewModel)
