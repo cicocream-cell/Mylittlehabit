@@ -55,3 +55,10 @@ jobs:
           name: MyLittleProgress-rilis
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Unggah peta nama (untuk membaca jejak error)
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyLittleProgress-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
