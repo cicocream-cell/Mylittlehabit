@@ -10,6 +10,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.mylittleprogress.ui.OnboardingScreen
 import com.mylittleprogress.ui.OnboardingState
+import com.mylittleprogress.ui.RankUpCelebration
 import com.mylittleprogress.ui.RevealOnStart
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +71,7 @@ class MainActivity : FragmentActivity() {
                     RevealOnStart {
                         HabitScreen(viewModel)
                         AchievementCelebration(viewModel)
+                        RankUpCelebration(viewModel)
                         UpdatePrompt()
                     }
                 }
