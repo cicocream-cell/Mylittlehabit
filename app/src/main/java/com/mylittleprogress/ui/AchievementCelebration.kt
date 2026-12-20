@@ -103,6 +103,8 @@ private fun celebrationLine(title: String): String = when (title) {
     "Streak 100 hari" -> "Seratus hari. Kamu membuktikan bahwa kamu bisa diandalkan."
     "7 hari sempurna" -> "Tujuh hari tuntas semuanya. Kerja yang rapi."
     "30 hari sempurna" -> "Tiga puluh hari sempurna. Luar biasa."
+    "Bangkit lagi" -> "Streakmu sempat putus, dan kamu kembali. Itu yang membuat konsistensi bertahan."
+    "Bangkit 3 kali" -> "Tiga kali bangkit. Kamu tidak berhenti, kamu selalu kembali."
     else -> "Satu pencapaian baru terbuka. Terus lanjut, pelan tapi pasti."
 }
 

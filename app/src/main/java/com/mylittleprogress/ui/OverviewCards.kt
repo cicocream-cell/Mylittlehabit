@@ -163,6 +163,7 @@ private fun AchievementsCard(items: List<Achievement>) {
 private fun badgeUnit(a: Achievement): String = when {
     a.title == "Langkah pertama" -> "langkah pertama"
     a.title.startsWith("Streak") -> "hari streak"
+    a.title.startsWith("Bangkit") -> "kali bangkit"
     a.title.contains("sempurna") -> "hari sempurna"
     else -> "centang"
 }
