@@ -55,10 +55,18 @@ object AlarmSupport {
     // tidak ditunda mode hemat daya, dan tidak butuh izin alarm eksak.
     fun set(context: Context, millis: Long, operation: PendingIntent) {
         val am = alarmManager(context)
-        if (AlarmSettings.isLoud(context)) {
-            am.setAlarmClock(AlarmManager.AlarmClockInfo(millis, openAppIntent(context)), operation)
-        } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, operation)
+        try {
+            if (AlarmSettings.isLoud(context)) {
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(millis, openAppIntent(context)), operation)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, operation)
+            }
+        } catch (_: SecurityException) {
+            // Sistem menolak alarm eksak: pakai alarm biasa supaya aplikasi tidak crash.
+            try {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, operation)
+            } catch (_: SecurityException) {
+            }
         }
     }
 
