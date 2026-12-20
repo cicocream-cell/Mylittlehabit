@@ -44,6 +44,7 @@ import com.mylittleprogress.OverviewState
 fun OverviewCards(vm: HabitViewModel) {
     val state by vm.overview.collectAsStateWithLifecycle()
     val o = state ?: return
+    RankCard(o)
     HeatmapCard(o)
     AchievementsCard(o.achievements)
 }

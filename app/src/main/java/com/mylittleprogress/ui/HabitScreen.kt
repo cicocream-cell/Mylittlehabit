@@ -92,6 +92,7 @@ private val dayLabels = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 fun HabitScreen(vm: HabitViewModel) {
     val pager = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
+    val overview by vm.overview.collectAsStateWithLifecycle()
 
     Scaffold(containerColor = Color.Transparent) { inner ->
         Column(
@@ -108,6 +109,12 @@ fun HabitScreen(vm: HabitViewModel) {
                     fontWeight = FontWeight.Bold
                 )
             )
+            overview?.let { ov ->
+                Spacer(Modifier.height(4.dp))
+                RankChip(Ranks.rankFor(Ranks.points(ov))) {
+                    scope.launch { pager.animateScrollToPage(1) }
+                }
+            }
             Spacer(Modifier.height(8.dp))
 
             TabRow(

@@ -22,36 +22,55 @@ object ShareCard {
     private const val W = 1080
     private const val H = 1350
 
+    private val GREEN = 0xFF7DBE96.toInt()
+    private val ON_GREEN = 0xFF0E2A1A.toInt()
+
     fun share(context: Context, a: Achievement, line: String) {
+        send(context) { render("PENCAPAIAN BARU", a.title, line, GREEN, ON_GREEN, "\u2605") }
+    }
+
+    fun shareRank(context: Context, info: RankInfo) {
+        val line = "${Ranks.format(info.points)} poin. Bisakah kamu melampauinya?"
+        send(context) {
+            render("GELAR SAAT INI", info.title, line, info.color, info.onColor, info.level.toString())
+        }
+    }
+
+    private fun send(context: Context, makeBitmap: () -> Bitmap) {
         try {
-            val bitmap = render(a, line)
+            val bitmap = makeBitmap()
             val dir = File(context.cacheDir, "share").apply { mkdirs() }
-            val file = File(dir, "pencapaian.png")
+            val file = File(dir, "kartu.png")
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
 
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val send = Intent(Intent.ACTION_SEND).apply {
+            val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 clipData = ClipData.newRawUri("", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(send, "Bagikan pencapaian"))
+            context.startActivity(Intent.createChooser(intent, "Bagikan"))
         } catch (_: Exception) {
             // Gagal membuat atau membuka menu bagikan: lewati, aplikasi tetap jalan.
         }
     }
 
-    private fun render(a: Achievement, line: String): Bitmap {
+    private fun render(
+        label: String,
+        title: String,
+        line: String,
+        accent: Int,
+        onAccent: Int,
+        symbol: String
+    ): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
 
-        val green = 0xFF7DBE96.toInt()
         val ink = 0xFFE6EBEE.toInt()
         val muted = 0xFF9AA6B0.toInt()
 
-        // Latar gelap dengan gradasi halus.
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, 0f, H.toFloat(),
@@ -60,39 +79,37 @@ object ShareCard {
         }
         c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), bg)
 
-        // Kartu.
         val card = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1A2128.toInt() }
         c.drawRoundRect(RectF(80f, 150f, W - 80f, H - 150f), 64f, 64f, card)
 
-        // Lencana bundar dengan bintang.
         val cx = W / 2f
         val cy = 430f
-        val circle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green }
+        val circle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
         c.drawCircle(cx, cy, 130f, circle)
-        val star = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF0E2A1A.toInt()
+        val mark = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = onAccent
             textSize = 150f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.DEFAULT_BOLD
         }
-        c.drawText("\u2605", cx, cy + 52f, star)
+        c.drawText(symbol, cx, cy + 52f, mark)
 
         val textWidth = W - 2 * 170
 
-        val label = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = muted
             textSize = 42f
             letterSpacing = 0.12f
             typeface = Typeface.DEFAULT_BOLD
         }
-        var y = drawCentered(c, "PENCAPAIAN BARU", label, 640f, textWidth)
+        var y = drawCentered(c, label, labelPaint, 640f, textWidth)
 
-        val title = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ink
             textSize = 92f
             typeface = Typeface.DEFAULT_BOLD
         }
-        y = drawCentered(c, a.title, title, y + 28f, textWidth)
+        y = drawCentered(c, title, titlePaint, y + 28f, textWidth)
 
         val body = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = muted
@@ -100,9 +117,8 @@ object ShareCard {
         }
         drawCentered(c, line, body, y + 36f, textWidth)
 
-        // Penutup.
         val brand = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = green
+            color = GREEN
             textSize = 54f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         }
