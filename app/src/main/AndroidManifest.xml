@@ -43,8 +43,12 @@
             android:launchMode="singleTask"
             android:taskAffinity="" />
 
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:process=":crash" />
+
         <receiver
-            <activity android:name=".CrashActivity" android:exported="false" android:process=":crash" />
             android:name=".reminder.BootReceiver"
             android:exported="true">
             <intent-filter>
