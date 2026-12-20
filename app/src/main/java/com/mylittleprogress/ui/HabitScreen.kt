@@ -171,7 +171,11 @@ private fun SettingsTab(modifier: Modifier = Modifier) {
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        SettingsLabel("Pengingat")
         ReminderCard()
+        SettingsLabel("Keamanan")
+        LockCard()
+        SettingsLabel("Data")
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -182,6 +186,9 @@ private fun SettingsTab(modifier: Modifier = Modifier) {
                 BackupCard(Modifier.padding(top = 4.dp))
             }
         }
+        SettingsLabel("Tentang")
+        AboutCard()
+        Spacer(Modifier.height(8.dp))
     }
 }
 
