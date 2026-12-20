@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,6 +119,7 @@ private fun StatBlock(value: String, label: String, modifier: Modifier = Modifie
 
 @Composable
 private fun AchievementsCard(items: List<Achievement>) {
+    val context = LocalContext.current
     var selected by remember { mutableStateOf<Achievement?>(null) }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -149,6 +151,13 @@ private fun AchievementsCard(items: List<Achievement>) {
         AlertDialog(
             onDismissRequest = { selected = null },
             confirmButton = { TextButton(onClick = { selected = null }) { Text("Tutup") } },
+            dismissButton = {
+                if (a.unlocked) {
+                    TextButton(onClick = { ShareCard.share(context, a, celebrationLine(a.title)) }) {
+                        Text("Bagikan")
+                    }
+                }
+            },
             title = { Text(a.title) },
             text = {
                 Text(

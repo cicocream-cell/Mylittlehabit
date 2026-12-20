@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -93,7 +94,7 @@ fun AchievementCelebration(vm: HabitViewModel) {
     }
 }
 
-private fun celebrationLine(title: String): String = when (title) {
+internal fun celebrationLine(title: String): String = when (title) {
     "Langkah pertama" -> "Awal yang baik. Semua kebiasaan besar dimulai dari satu centang."
     "10 centang" -> "Sepuluh langkah kecil sudah kamu kumpulkan."
     "100 centang" -> "Seratus kali kamu menepati janji pada dirimu sendiri."
@@ -111,6 +112,7 @@ private fun celebrationLine(title: String): String = when (title) {
 @Composable
 private fun CelebrationDialog(a: Achievement, onDismiss: () -> Unit) {
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(a.title) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -169,6 +171,12 @@ private fun CelebrationDialog(a: Achievement, onDismiss: () -> Unit) {
                 Spacer(Modifier.height(20.dp))
                 Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                     Text("Lanjut")
+                }
+                TextButton(
+                    onClick = { ShareCard.share(context, a, celebrationLine(a.title)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Bagikan sebagai gambar")
                 }
             }
         }
