@@ -54,6 +54,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         // Putar layar membuat Activity dibuat ulang; jangan minta buka kunci lagi kalau sudah terbuka.
         locked = lockActive() && !sessionUnlocked
+        com.mylittleprogress.ui.A11y.init(this)
         setContent {
             MyLittleProgressTheme {
                 var onboarding by rememberSaveable {
