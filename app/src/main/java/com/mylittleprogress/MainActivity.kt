@@ -1,6 +1,8 @@
 package com.mylittleprogress
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -8,6 +10,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.mylittleprogress.ui.OnboardingScreen
 import com.mylittleprogress.ui.OnboardingState
+import com.mylittleprogress.ui.RevealOnStart
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,9 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import com.mylittleprogress.ui.AchievementCelebration
 import com.mylittleprogress.ui.AutoBackup
 import com.mylittleprogress.ui.HabitScreen
+import com.mylittleprogress.ui.LockedIntro
 import com.mylittleprogress.ui.MyLittleProgressTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,16 +58,18 @@ class MainActivity : FragmentActivity() {
                     mutableStateOf(OnboardingState.shouldShow(this@MainActivity))
                 }
                 if (locked) {
-                    LockedScreen(onUnlock = { promptUnlock() })
+                    LockedIntro(onUnlock = { promptUnlock() })
                 } else if (onboarding) {
                     OnboardingScreen(onFinish = {
                         OnboardingState.setDone(this@MainActivity)
                         onboarding = false
                     })
                 } else {
-                    HabitScreen(viewModel)
-                    AchievementCelebration(viewModel)
-                    UpdatePrompt()
+                    RevealOnStart {
+                        HabitScreen(viewModel)
+                        AchievementCelebration(viewModel)
+                        UpdatePrompt()
+                    }
                 }
             }
         }
@@ -81,7 +88,14 @@ class MainActivity : FragmentActivity() {
             locked = true
             sessionUnlocked = false
         }
-        if (locked) promptUnlock()
+        if (locked) {
+            // Beri waktu animasi layar kunci terlihat dulu sebelum sidik jari diminta.
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (locked && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    promptUnlock()
+                }
+            }, PROMPT_DELAY_MS)
+        }
     }
 
     override fun onResume() {
@@ -120,26 +134,11 @@ class MainActivity : FragmentActivity() {
 
     private companion object {
         const val GRACE_MS = 30_000L
+        const val PROMPT_DELAY_MS = 900L
 
         // Disimpan di level proses supaya selamat dari putar layar, dan otomatis
         // kembali terkunci kalau proses aplikasi dimatikan sistem.
         var sessionUnlocked = false
         var stoppedAt = 0L
-    }
-}
-
-@Composable
-private fun LockedScreen(onUnlock: () -> Unit) {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("Aplikasi terkunci", style = MaterialTheme.typography.titleLarge)
-            Button(onClick = onUnlock, modifier = Modifier.padding(top = 16.dp)) {
-                Text("Buka kunci")
-            }
-        }
     }
 }
