@@ -10,7 +10,12 @@ import com.mylittleprogress.data.CompletionEntity
 import com.mylittleprogress.data.HabitDate
 import com.mylittleprogress.data.HabitInfo
 import com.mylittleprogress.data.HabitEntity
+import com.mylittleprogress.data.CategoryEntity
+import com.mylittleprogress.data.CategoryWithCount
 import com.mylittleprogress.data.HabitWithToday
+import com.mylittleprogress.data.MAX_CATEGORIES
+import com.mylittleprogress.data.MAX_CATEGORY_LENGTH
+import com.mylittleprogress.data.PALETTE_SIZE
 import com.mylittleprogress.data.MAX_TARGET
 import com.mylittleprogress.data.recordAmount
 import com.mylittleprogress.reminder.HabitReminderScheduler
@@ -113,13 +118,122 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             list.filter { !isScheduledOn(it.daysMask, d) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    // Kategori yang sedang dipakai kebiasaan, urut abjad.
-    val categories: StateFlow<List<String>> = habits
-        .map { list ->
-            list.map { it.category }.filter { it.isNotBlank() }.distinct()
-                .sortedBy { it.lowercase() }
-        }
+    // ---- Kategori ----
+
+    // Semua kategori milik pengguna (urut sesuai pengaturan), lengkap dengan warna dan jumlah kebiasaan.
+    val categoryList: StateFlow<List<CategoryWithCount>> = dao.observeCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // Nama kategori -> nomor warna, untuk mewarnai label di daftar.
+    val categoryColors: StateFlow<Map<String, Int>> = categoryList
+        .map { list -> list.associate { it.name to it.colorIndex } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private val _categoryError = MutableStateFlow<String?>(null)
+    val categoryError: StateFlow<String?> = _categoryError
+
+    fun clearCategoryError() {
+        _categoryError.value = null
+    }
+
+    // Nama yang sama dengan kategori yang ada (beda huruf besar kecil) memakai penulisan yang ada.
+    // Nama baru otomatis dibuat sebagai kategori. Kosong berarti tanpa kategori.
+    private suspend fun canonicalCategory(raw: String): String {
+        val name = cleanCategory(raw)
+        if (name.isEmpty()) return ""
+        val all = dao.allCategories()
+        all.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return it.name }
+        if (all.size >= MAX_CATEGORIES) return ""
+        dao.insertCategory(
+            CategoryEntity(
+                name = name,
+                colorIndex = all.size % PALETTE_SIZE,
+                sortOrder = dao.nextCategoryOrder()
+            )
+        )
+        return name
+    }
+
+    fun addCategory(raw: String, colorIndex: Int, onDone: (String) -> Unit) {
+        launchSafe {
+            val name = cleanCategory(raw)
+            val all = dao.allCategories()
+            when {
+                name.isEmpty() -> _categoryError.value = "Tulis nama kategori dulu"
+                all.any { it.name.equals(name, ignoreCase = true) } ->
+                    _categoryError.value = "Kategori ini sudah ada"
+                all.size >= MAX_CATEGORIES ->
+                    _categoryError.value = "Maksimal $MAX_CATEGORIES kategori"
+                else -> {
+                    dao.insertCategory(
+                        CategoryEntity(
+                            name = name,
+                            colorIndex = colorIndex.coerceIn(0, PALETTE_SIZE - 1),
+                            sortOrder = dao.nextCategoryOrder()
+                        )
+                    )
+                    _categoryError.value = null
+                    onDone(name)
+                }
+            }
+        }
+    }
+
+    // Ganti nama dan warna. Nama baru berlaku juga untuk semua kebiasaan di kategori itu.
+    fun updateCategory(id: Long, raw: String, colorIndex: Int, onDone: (String) -> Unit) {
+        launchSafe {
+            val name = cleanCategory(raw)
+            var saved: String? = null
+            db.withTransaction {
+                val all = dao.allCategories()
+                val current = all.firstOrNull { it.id == id }
+                when {
+                    current == null -> _categoryError.value = "Kategori tidak ditemukan"
+                    name.isEmpty() -> _categoryError.value = "Tulis nama kategori dulu"
+                    all.any { it.id != id && it.name.equals(name, ignoreCase = true) } ->
+                        _categoryError.value = "Kategori ini sudah ada"
+                    else -> {
+                        if (name != current.name) dao.renameCategory(current.name, name)
+                        dao.updateCategory(id, name, colorIndex.coerceIn(0, PALETTE_SIZE - 1))
+                        _categoryError.value = null
+                        saved = name
+                    }
+                }
+            }
+            saved?.let(onDone)
+        }
+    }
+
+    // Menghapus kategori tidak menghapus kebiasaannya: hanya menjadi tanpa kategori.
+    fun deleteCategory(id: Long, onDone: () -> Unit) {
+        launchSafe {
+            db.withTransaction {
+                val current = dao.allCategories().firstOrNull { it.id == id }
+                if (current != null) {
+                    dao.renameCategory(current.name, "")
+                    dao.deleteCategory(id)
+                }
+            }
+            _categoryError.value = null
+            onDone()
+        }
+    }
+
+    // Geser kategori satu posisi ke atas (delta -1) atau ke bawah (delta 1).
+    fun moveCategory(id: Long, delta: Int) {
+        launchSafe {
+            db.withTransaction {
+                val list = dao.allCategories().toMutableList()
+                val from = list.indexOfFirst { it.id == id }
+                val to = from + delta
+                if (from >= 0 && to in list.indices) {
+                    val item = list.removeAt(from)
+                    list.add(to, item)
+                    list.forEachIndexed { index, c -> dao.setCategoryOrder(c.id, index) }
+                }
+            }
+        }
+    }
 
     // ---- Streak ----
 
@@ -316,7 +430,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     private fun cleanUnit(unit: String, target: Int): String =
         if (target > 0) unit.trim().take(12) else ""
 
-    private fun cleanCategory(category: String): String = category.trim().take(16)
+    private fun cleanCategory(category: String): String = category.trim().take(MAX_CATEGORY_LENGTH)
 
     private val targetError = "Isi target dengan angka 1 atau lebih"
 
@@ -340,6 +454,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                     dao.countByName(name) > 0 -> _error.value = "Kebiasaan ini sudah ada"
                     else -> {
                         val remind = cleanRemind(remindAt)
+                        val categoryName = canonicalCategory(category)
                         val newId = dao.insertHabit(
                             HabitEntity(
                                 name = name,
@@ -349,7 +464,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                                 sortOrder = dao.nextSortOrder(),
                                 targetValue = targetValue,
                                 unit = cleanUnit(unit, targetValue),
-                                category = cleanCategory(category)
+                                category = categoryName
                             )
                         )
                         HabitReminderScheduler.schedule(getApplication<Application>(), newId, remind)
@@ -385,7 +500,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                         db.withTransaction {
                             dao.updateHabit(
                                 habitId, name, cleanNote(note), cleanMask(daysMask), remind,
-                                targetValue, cleanUnit(unit, targetValue), cleanCategory(category)
+                                targetValue, cleanUnit(unit, targetValue), canonicalCategory(category)
                             )
                             // Target berubah: nilai hari ini dinilai ulang. Hari-hari lalu tidak diubah.
                             if (targetValue > 0) {
@@ -404,19 +519,6 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
-        }
-    }
-
-    // Ganti nama kategori untuk semua kebiasaan yang memakainya. Nama kosong = hapus kategori.
-    // Bila namanya sama dengan kategori lain (beda huruf besar kecil), keduanya digabung.
-    fun renameCategory(oldName: String, raw: String, onDone: (String) -> Unit) {
-        launchSafe {
-            val typed = cleanCategory(raw)
-            val newName = categories.value
-                .firstOrNull { it != oldName && it.equals(typed, ignoreCase = true) }
-                ?: typed
-            if (newName != oldName) dao.renameCategory(oldName, newName)
-            onDone(newName)
         }
     }
 
