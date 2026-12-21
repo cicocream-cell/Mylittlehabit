@@ -11,6 +11,8 @@ import com.mylittleprogress.data.HabitDate
 import com.mylittleprogress.data.HabitInfo
 import com.mylittleprogress.data.HabitEntity
 import com.mylittleprogress.data.HabitWithToday
+import com.mylittleprogress.data.MAX_TARGET
+import com.mylittleprogress.data.recordAmount
 import com.mylittleprogress.reminder.HabitReminderScheduler
 import com.mylittleprogress.reminder.ReminderScheduler
 import com.mylittleprogress.reminder.ReminderSettings
@@ -110,6 +112,14 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             val d = LocalDate.parse(t)
             list.filter { !isScheduledOn(it.daysMask, d) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // Kategori yang sedang dipakai kebiasaan, urut abjad.
+    val categories: StateFlow<List<String>> = habits
+        .map { list ->
+            list.map { it.category }.filter { it.isNotBlank() }.distinct()
+                .sortedBy { it.lowercase() }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // ---- Streak ----
 
@@ -252,7 +262,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 d = d.plusDays(1)
             }
-            if (elapsed == 0) null else HabitStat(h.name, days, elapsed)
+            if (elapsed == 0) null else HabitStat(h.name, days, elapsed, h.category)
         }
 
         val title = when (p) {
@@ -300,11 +310,24 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun cleanRemind(minutes: Int): Int = if (minutes in 0 until 1440) minutes else -1
 
+    // Target 0 = kebiasaan ya/tidak biasa. Nilai di luar 0..MAX_TARGET dianggap salah isi.
+    private fun validTarget(target: Int): Boolean = target in 0..MAX_TARGET
+
+    private fun cleanUnit(unit: String, target: Int): String =
+        if (target > 0) unit.trim().take(12) else ""
+
+    private fun cleanCategory(category: String): String = category.trim().take(16)
+
+    private val targetError = "Isi target dengan angka 1 atau lebih"
+
     fun addHabit(
         raw: String,
         daysMask: Int = ALL_DAYS,
         note: String = "",
         remindAt: Int = -1,
+        targetValue: Int = 0,
+        unit: String = "",
+        category: String = "",
         onAdded: () -> Unit
     ) {
         val name = raw.trim().take(40)
@@ -313,6 +336,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             addMutex.withLock {
                 when {
                     name.isEmpty() -> _error.value = "Tulis nama kebiasaan dulu"
+                    !validTarget(targetValue) -> _error.value = targetError
                     dao.countByName(name) > 0 -> _error.value = "Kebiasaan ini sudah ada"
                     else -> {
                         val remind = cleanRemind(remindAt)
@@ -322,7 +346,10 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                                 daysMask = cleanMask(daysMask),
                                 note = cleanNote(note),
                                 remindAt = remind,
-                                sortOrder = dao.nextSortOrder()
+                                sortOrder = dao.nextSortOrder(),
+                                targetValue = targetValue,
+                                unit = cleanUnit(unit, targetValue),
+                                category = cleanCategory(category)
                             )
                         )
                         HabitReminderScheduler.schedule(getApplication<Application>(), newId, remind)
@@ -341,6 +368,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         note: String,
         daysMask: Int,
         remindAt: Int,
+        targetValue: Int = 0,
+        unit: String = "",
+        category: String = "",
         onDone: () -> Unit
     ) {
         val name = raw.trim().take(40)
@@ -348,10 +378,26 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             addMutex.withLock {
                 when {
                     name.isEmpty() -> _editError.value = "Nama tidak boleh kosong"
+                    !validTarget(targetValue) -> _editError.value = targetError
                     dao.countByNameExcept(name, habitId) > 0 -> _editError.value = "Kebiasaan ini sudah ada"
                     else -> {
                         val remind = cleanRemind(remindAt)
-                        dao.updateHabit(habitId, name, cleanNote(note), cleanMask(daysMask), remind)
+                        db.withTransaction {
+                            dao.updateHabit(
+                                habitId, name, cleanNote(note), cleanMask(daysMask), remind,
+                                targetValue, cleanUnit(unit, targetValue), cleanCategory(category)
+                            )
+                            // Target berubah: nilai hari ini dinilai ulang. Hari-hari lalu tidak diubah.
+                            if (targetValue > 0) {
+                                val date = today.value
+                                val logged = dao.amountOn(habitId, date)
+                                if (logged != null) {
+                                    dao.recordAmount(habitId, date, logged, targetValue)
+                                } else if (dao.isDoneOn(habitId, date)) {
+                                    dao.recordAmount(habitId, date, targetValue, targetValue)
+                                }
+                            }
+                        }
                         HabitReminderScheduler.schedule(getApplication<Application>(), habitId, remind)
                         _editError.value = null
                         onDone()
@@ -364,9 +410,39 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     fun setDone(habitId: Long, done: Boolean) {
         launchSafe {
             val date = today.value
-            if (done) dao.insertCompletion(CompletionEntity(habitId, date))
-            else dao.deleteCompletion(habitId, date)
+            val target = dao.targetOf(habitId) ?: 0
+            if (target > 0) {
+                // Kebiasaan bertarget: centang berarti isi penuh, batal centang berarti kosongkan.
+                db.withTransaction {
+                    dao.recordAmount(habitId, date, if (done) target else 0, target)
+                }
+            } else if (done) {
+                dao.insertCompletion(CompletionEntity(habitId, date))
+            } else {
+                dao.deleteCompletion(habitId, date)
+            }
         }
+    }
+
+    // Jumlah hari ini untuk kebiasaan bertarget. Selesai otomatis saat mencapai target.
+    private suspend fun changeAmount(habitId: Long, compute: (current: Int, target: Int) -> Int) {
+        db.withTransaction {
+            val target = dao.targetOf(habitId) ?: 0
+            if (target > 0) {
+                val date = today.value
+                val current = dao.amountOn(habitId, date)
+                    ?: if (dao.isDoneOn(habitId, date)) target else 0
+                dao.recordAmount(habitId, date, compute(current, target), target)
+            }
+        }
+    }
+
+    fun addAmount(habitId: Long, delta: Int) {
+        launchSafe { changeAmount(habitId) { current, _ -> current + delta } }
+    }
+
+    fun setAmount(habitId: Long, amount: Int) {
+        launchSafe { changeAmount(habitId) { _, _ -> amount } }
     }
 
     // Simpan urutan baru satu bagian daftar. Nilai urutan milik bagian itu dipakai ulang

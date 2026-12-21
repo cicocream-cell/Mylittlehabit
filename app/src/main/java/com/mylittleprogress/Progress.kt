@@ -19,7 +19,8 @@ data class DayCell(
 data class HabitStat(
     val name: String,
     val days: Int,
-    val daysElapsed: Int
+    val daysElapsed: Int,
+    val category: String = ""
 )
 
 data class ProgressState(
