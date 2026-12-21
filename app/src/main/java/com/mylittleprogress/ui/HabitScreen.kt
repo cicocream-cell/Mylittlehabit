@@ -215,6 +215,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     val allOther by vm.otherHabits.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf("") }
+    var managingCategory by remember { mutableStateOf(false) }
     // Penyaring yang kategorinya sudah tidak dipakai otomatis kembali ke "Semua".
     val activeFilter = if (filter in categories) filter else ""
     val habits = remember(allToday, activeFilter) {
@@ -336,7 +337,8 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     CategoryChips(
                         categories = categories,
                         selected = activeFilter,
-                        onSelect = { filter = it }
+                        onSelect = { filter = it },
+                        onManage = { managingCategory = true }
                     )
                 }
             }
@@ -473,6 +475,26 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             },
             confirmButton = { TextButton(onClick = { submit() }) { Text("Tambah") } },
             dismissButton = { TextButton(onClick = { closeAdd() }) { Text("Batal") } }
+        )
+    }
+
+    if (managingCategory && activeFilter.isNotEmpty()) {
+        CategoryManageDialog(
+            name = activeFilter,
+            count = (allToday + allOther).count { it.category == activeFilter },
+            onRename = { newName ->
+                vm.renameCategory(activeFilter, newName) {
+                    filter = it
+                    managingCategory = false
+                }
+            },
+            onDelete = {
+                vm.renameCategory(activeFilter, "") {
+                    filter = ""
+                    managingCategory = false
+                }
+            },
+            onDismiss = { managingCategory = false }
         )
     }
 

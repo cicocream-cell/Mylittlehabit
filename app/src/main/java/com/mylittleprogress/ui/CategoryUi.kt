@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -19,7 +20,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -71,11 +77,13 @@ fun CategoryChips(
     categories: List<String>,
     selected: String,
     onSelect: (String) -> Unit,
+    onManage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         FilterChip(
             selected = selected.isEmpty(),
@@ -89,7 +97,59 @@ fun CategoryChips(
                 label = { Text(name) }
             )
         }
+        // Kategori yang sedang dipilih bisa diganti nama atau dihapus kapan saja.
+        if (selected.isNotEmpty()) {
+            TextButton(onClick = onManage) { Text("Ubah \u201C$selected\u201D") }
+        }
     }
+}
+
+/** Dialog untuk mengganti nama atau menghapus satu kategori. */
+@Composable
+fun CategoryManageDialog(
+    name: String,
+    count: Int,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var text by remember(name) { mutableStateOf(name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ubah kategori") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(16) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Nama kategori") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                )
+                Text(
+                    "$count kebiasaan memakai kategori ini. Nama baru berlaku untuk semuanya.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onDelete) {
+                    Text("Hapus kategori", color = MaterialTheme.colorScheme.error)
+                }
+                Text(
+                    "Menghapus kategori tidak menghapus kebiasaannya.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onRename(text) },
+                enabled = text.isNotBlank()
+            ) { Text("Simpan") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+    )
 }
 
 /** Ringkasan progres per kategori. Tidak tampil bila belum ada kebiasaan berkategori. */
