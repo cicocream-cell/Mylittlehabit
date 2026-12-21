@@ -21,6 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.room.withTransaction
+import com.mylittleprogress.data.recordAmount
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,7 +41,8 @@ import java.util.Locale
 @Composable
 fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
     val context = LocalContext.current
-    val dao = remember { AppDatabase.get(context).habitDao() }
+    val db = remember { AppDatabase.get(context) }
+    val dao = remember { db.habitDao() }
     val scope = rememberCoroutineScope()
 
     val habitsFlow = remember(date) { dao.observeHabits(date.toString()) }
@@ -62,7 +65,15 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
     val toggle: (HabitWithToday) -> Unit = { h ->
         scope.launch {
             try {
-                if (h.doneToday) {
+                if (h.targetValue > 0) {
+                    // Kebiasaan bertarget: centang mengisi penuh, batal centang mengosongkan.
+                    db.withTransaction {
+                        dao.recordAmount(
+                            h.id, date.toString(),
+                            if (h.doneToday) 0 else h.targetValue, h.targetValue
+                        )
+                    }
+                } else if (h.doneToday) {
                     dao.deleteCompletion(h.id, date.toString())
                 } else {
                     dao.insertCompletion(CompletionEntity(h.id, date.toString()))
@@ -102,7 +113,21 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(checked = h.doneToday, onCheckedChange = null)
-                        Text(h.name, modifier = Modifier.padding(start = 4.dp))
+                        Column(modifier = Modifier.padding(start = 4.dp)) {
+                            Text(h.name)
+                            if (h.targetValue > 0) {
+                                val shown = if (h.doneToday && h.todayAmount < h.targetValue) {
+                                    h.targetValue
+                                } else {
+                                    h.todayAmount
+                                }
+                                Text(
+                                    amountLabel(shown, h.targetValue, h.unit),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(4.dp))

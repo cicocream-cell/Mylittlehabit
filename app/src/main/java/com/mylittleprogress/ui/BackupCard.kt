@@ -29,6 +29,8 @@ import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.AppDatabase
 import com.mylittleprogress.data.CompletionEntity
 import com.mylittleprogress.data.HabitEntity
+import com.mylittleprogress.data.MAX_TARGET
+import com.mylittleprogress.data.ProgressEntity
 import com.mylittleprogress.reminder.HabitReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -48,10 +50,15 @@ private data class RestoredHabit(
     val createdAt: Long,
     val daysMask: Int,
     val note: String,
-    val remindAt: Int
+    val remindAt: Int,
+    val targetValue: Int,
+    val unit: String,
+    val category: String
 )
 
 private data class RestoredCompletion(val oldHabitId: Long, val date: String)
+
+private data class RestoredProgress(val oldHabitId: Long, val date: String, val amount: Int)
 
 object BackupManager {
     private const val FAR_PAST = "0000-01-01"
@@ -66,6 +73,7 @@ object BackupManager {
         val habits = dao.observeHabits(LocalDate.now().toString()).first()
         val infoById = dao.observeHabitInfos().first().associateBy { it.id }
         val completions = dao.observeAllCompletions().first()
+        val progress = dao.observeAllProgress().first()
 
         val habitsJson = JSONArray()
         for (i in habits.indices) {
@@ -75,6 +83,9 @@ object BackupManager {
             item.put("daysMask", habits[i].daysMask)
             item.put("note", habits[i].note)
             item.put("remindAt", habits[i].remindAt)
+            item.put("targetValue", habits[i].targetValue)
+            item.put("unit", habits[i].unit)
+            item.put("category", habits[i].category)
             val created = infoById[habits[i].id]?.createdAt ?: System.currentTimeMillis()
             item.put("createdAt", created)
             habitsJson.put(item)
@@ -86,6 +97,15 @@ object BackupManager {
             item.put("habitId", c.habitId)
             item.put("date", c.date)
             completionsJson.put(item)
+        }
+
+        val progressJson = JSONArray()
+        for (a in progress.sortedWith(compareBy({ it.habitId }, { it.date }))) {
+            val item = JSONObject()
+            item.put("habitId", a.habitId)
+            item.put("date", a.date)
+            item.put("amount", a.amount)
+            progressJson.put(item)
         }
 
         val notesJson = JSONObject()
@@ -100,9 +120,10 @@ object BackupManager {
 
         val root = JSONObject()
         root.put("app", APP_TAG)
-        root.put("version", 2)
+        root.put("version", 4)
         root.put("habits", habitsJson)
         root.put("completions", completionsJson)
+        root.put("progress", progressJson)
         root.put("notes", notesJson)
         root.put("quotes", quotesJson)
         root.put("reviews", ReviewStore.toJson(app))
@@ -144,8 +165,15 @@ object BackupManager {
                 val note = item.optString("note", "").trim().take(200)
                 // Cadangan lama belum punya pengingat per kebiasaan: tanpa pengingat.
                 val remindAt = item.optInt("remindAt", -1).takeIf { it in 0 until 1440 } ?: -1
+                // Cadangan lama belum punya target angka: kebiasaan ya/tidak biasa.
+                val targetValue = item.optInt("targetValue", 0).takeIf { it in 0..MAX_TARGET } ?: 0
+                val unit = if (targetValue > 0) item.optString("unit", "").trim().take(12) else ""
+                val category = item.optString("category", "").trim().take(16)
                 restoredHabits.add(
-                    RestoredHabit(item.getLong("id"), name, item.getLong("createdAt"), mask, note, remindAt)
+                    RestoredHabit(
+                        item.getLong("id"), name, item.getLong("createdAt"),
+                        mask, note, remindAt, targetValue, unit, category
+                    )
                 )
             }
 
@@ -156,6 +184,22 @@ object BackupManager {
                 restoredCompletions.add(
                     RestoredCompletion(item.getLong("habitId"), item.getString("date"))
                 )
+            }
+
+            val progressJson = root.optJSONArray("progress") ?: JSONArray()
+            val restoredProgress = ArrayList<RestoredProgress>()
+            for (i in 0 until progressJson.length()) {
+                val item = progressJson.getJSONObject(i)
+                val amount = item.getInt("amount")
+                if (amount > 0) {
+                    restoredProgress.add(
+                        RestoredProgress(
+                            item.getLong("habitId"),
+                            item.getString("date"),
+                            amount.coerceAtMost(MAX_TARGET)
+                        )
+                    )
+                }
             }
 
             val notesJson = root.optJSONObject("notes") ?: JSONObject()
@@ -193,7 +237,10 @@ object BackupManager {
                             daysMask = h.daysMask,
                             note = h.note,
                             remindAt = h.remindAt,
-                            sortOrder = index
+                            sortOrder = index,
+                            targetValue = h.targetValue,
+                            unit = h.unit,
+                            category = h.category
                         )
                     )
                     idMap[h.oldId] = newId
@@ -202,6 +249,10 @@ object BackupManager {
                 for (c in restoredCompletions) {
                     val newId = idMap[c.oldHabitId]
                     if (newId != null) dao.insertCompletion(CompletionEntity(newId, c.date))
+                }
+                for (a in restoredProgress) {
+                    val newId = idMap[a.oldHabitId]
+                    if (newId != null) dao.upsertProgress(ProgressEntity(newId, a.date, a.amount))
                 }
             }
 

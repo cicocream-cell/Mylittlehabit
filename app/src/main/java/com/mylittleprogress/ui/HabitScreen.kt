@@ -211,14 +211,27 @@ private fun SettingsTab(modifier: Modifier = Modifier) {
 
 @Composable
 private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
-    val habits by vm.todayHabits.collectAsStateWithLifecycle()
-    val otherHabits by vm.otherHabits.collectAsStateWithLifecycle()
+    val allToday by vm.todayHabits.collectAsStateWithLifecycle()
+    val allOther by vm.otherHabits.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    var filter by rememberSaveable { mutableStateOf("") }
+    // Penyaring yang kategorinya sudah tidak dipakai otomatis kembali ke "Semua".
+    val activeFilter = if (filter in categories) filter else ""
+    val habits = remember(allToday, activeFilter) {
+        if (activeFilter.isEmpty()) allToday else allToday.filter { it.category == activeFilter }
+    }
+    val otherHabits = remember(allOther, activeFilter) {
+        if (activeFilter.isEmpty()) allOther else allOther.filter { it.category == activeFilter }
+    }
     val streaks by vm.streaks.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
     var noteText by rememberSaveable { mutableStateOf("") }
     var addMask by rememberSaveable { mutableIntStateOf(ALL_DAYS) }
     var addRemind by rememberSaveable { mutableIntStateOf(-1) }
+    var addTarget by rememberSaveable { mutableIntStateOf(0) }
+    var addUnit by rememberSaveable { mutableStateOf("") }
+    var addCategory by rememberSaveable { mutableStateOf("") }
     var toDelete by remember { mutableStateOf<HabitWithToday?>(null) }
     var toEdit by remember { mutableStateOf<HabitWithToday?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -229,10 +242,21 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         noteText = ""
         addMask = ALL_DAYS
         addRemind = -1
+        addTarget = 0
+        addUnit = ""
+        addCategory = ""
         vm.clearError()
     }
     val submit = {
-        vm.addHabit(text, daysMask = addMask, note = noteText, remindAt = addRemind) { closeAdd() }
+        vm.addHabit(
+            text,
+            daysMask = addMask,
+            note = noteText,
+            remindAt = addRemind,
+            targetValue = addTarget,
+            unit = addUnit,
+            category = addCategory
+        ) { closeAdd() }
     }
 
     val listState = rememberLazyListState()
@@ -302,12 +326,21 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         ) {
             item {
                 MotivationCard(
-                    done = habits.count { it.doneToday },
-                    total = habits.size,
+                    done = allToday.count { it.doneToday },
+                    total = allToday.size,
                     modifier = Modifier
                 )
             }
-            if (habits.isEmpty() && otherHabits.isEmpty()) {
+            if (categories.isNotEmpty()) {
+                item {
+                    CategoryChips(
+                        categories = categories,
+                        selected = activeFilter,
+                        onSelect = { filter = it }
+                    )
+                }
+            }
+            if (allToday.isEmpty() && allOther.isEmpty()) {
                 item {
                     EmptyState(
                         title = "Mulai dari satu langkah kecil",
@@ -337,6 +370,8 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     habit = habit,
                     streak = streaks[habit.id] ?: 0,
                     onToggle = { vm.setDone(habit.id, it) },
+                    onAddAmount = { vm.addAmount(habit.id, it) },
+                    onSetAmount = { vm.setAmount(habit.id, it) },
                     onEdit = {
                         vm.clearEditError()
                         toEdit = habit
@@ -359,6 +394,8 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         habit = habit,
                         streak = streaks[habit.id] ?: 0,
                         onToggle = { vm.setDone(habit.id, it) },
+                        onAddAmount = { vm.addAmount(habit.id, it) },
+                        onSetAmount = { vm.setAmount(habit.id, it) },
                         onEdit = {
                             vm.clearEditError()
                             toEdit = habit
@@ -416,6 +453,21 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     )
                     Text("Hari", style = MaterialTheme.typography.labelLarge)
                     DayPicker(mask = addMask, onChange = { addMask = it })
+                    CategoryField(
+                        value = addCategory,
+                        existing = categories,
+                        onChange = { addCategory = it }
+                    )
+                    TargetField(
+                        key = "add",
+                        target = addTarget,
+                        unit = addUnit,
+                        onChange = { t, u ->
+                            addTarget = t
+                            addUnit = u
+                            vm.clearError()
+                        }
+                    )
                     ReminderTimeField(minutes = addRemind, onChange = { addRemind = it })
                 }
             },
@@ -429,8 +481,16 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         var newNote by remember(habit.id) { mutableStateOf(habit.note) }
         var newMask by remember(habit.id) { mutableIntStateOf(habit.daysMask) }
         var newRemind by remember(habit.id) { mutableIntStateOf(habit.remindAt) }
+        var newTarget by remember(habit.id) { mutableIntStateOf(habit.targetValue) }
+        var newUnit by remember(habit.id) { mutableStateOf(habit.unit) }
+        var newCategory by remember(habit.id) { mutableStateOf(habit.category) }
         val editError by vm.editError.collectAsStateWithLifecycle()
-        val save = { vm.editHabit(habit.id, newName, newNote, newMask, newRemind) { toEdit = null } }
+        val save = {
+            vm.editHabit(
+                habit.id, newName, newNote, newMask, newRemind,
+                targetValue = newTarget, unit = newUnit, category = newCategory
+            ) { toEdit = null }
+        }
 
         AlertDialog(
             onDismissRequest = {
@@ -472,6 +532,21 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     )
                     Text("Hari", style = MaterialTheme.typography.labelLarge)
                     DayPicker(mask = newMask, onChange = { newMask = it })
+                    CategoryField(
+                        value = newCategory,
+                        existing = categories,
+                        onChange = { newCategory = it }
+                    )
+                    TargetField(
+                        key = habit.id,
+                        target = habit.targetValue,
+                        unit = habit.unit,
+                        onChange = { t, u ->
+                            newTarget = t
+                            newUnit = u
+                            vm.clearEditError()
+                        }
+                    )
                     ReminderTimeField(minutes = newRemind, onChange = { newRemind = it })
                 }
             },
@@ -510,6 +585,8 @@ private fun HabitRow(
     habit: HabitWithToday,
     streak: Int,
     onToggle: (Boolean) -> Unit,
+    onAddAmount: (Int) -> Unit,
+    onSetAmount: (Int) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -537,6 +614,13 @@ private fun HabitRow(
                     color = if (habit.doneToday) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.onSurface
                 )
+                if (habit.category.isNotBlank()) {
+                    Text(
+                        habit.category,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
                 if (streak >= 2) {
                     Text(
                         "Streak $streak hari",
@@ -565,6 +649,17 @@ private fun HabitRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (habit.targetValue > 0) {
+                    TargetProgress(
+                        name = habit.name,
+                        target = habit.targetValue,
+                        unit = habit.unit,
+                        amount = habit.todayAmount,
+                        done = habit.doneToday,
+                        onAdd = onAddAmount,
+                        onSet = onSetAmount
                     )
                 }
             }
@@ -656,6 +751,7 @@ private fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier =
         }
 
         HabitStatsCard(s)
+        CategoryStatsCard(s.habitStats)
 
         ReviewCard(s)
 
