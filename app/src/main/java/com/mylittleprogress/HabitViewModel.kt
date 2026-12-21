@@ -407,6 +407,19 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Ganti nama kategori untuk semua kebiasaan yang memakainya. Nama kosong = hapus kategori.
+    // Bila namanya sama dengan kategori lain (beda huruf besar kecil), keduanya digabung.
+    fun renameCategory(oldName: String, raw: String, onDone: (String) -> Unit) {
+        launchSafe {
+            val typed = cleanCategory(raw)
+            val newName = categories.value
+                .firstOrNull { it != oldName && it.equals(typed, ignoreCase = true) }
+                ?: typed
+            if (newName != oldName) dao.renameCategory(oldName, newName)
+            onDone(newName)
+        }
+    }
+
     fun setDone(habitId: Long, done: Boolean) {
         launchSafe {
             val date = today.value
