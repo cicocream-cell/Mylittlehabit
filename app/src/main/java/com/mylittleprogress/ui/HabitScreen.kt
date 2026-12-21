@@ -78,6 +78,7 @@ import com.mylittleprogress.Period
 import com.mylittleprogress.ProgressState
 import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.HabitWithToday
+import com.mylittleprogress.data.PALETTE_SIZE
 import java.time.LocalDate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.fillMaxSize
@@ -145,7 +146,7 @@ fun HabitScreen(vm: HabitViewModel) {
                 when (page) {
                     0 -> TodayTab(vm, Modifier.fillMaxSize())
                     1 -> ProgressPage(vm, Modifier.fillMaxSize())
-                    else -> SettingsTab(Modifier.fillMaxSize())
+                    else -> SettingsTab(vm, Modifier.fillMaxSize())
                 }
             }
         }
@@ -177,13 +178,15 @@ private fun ProgressPage(vm: HabitViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SettingsTab(modifier: Modifier = Modifier) {
+private fun SettingsTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        SettingsLabel("Kategori")
+        CategoryCard(vm)
         SettingsLabel("Pengingat")
         ReminderCard()
         SettingsLabel("Keamanan")
@@ -213,11 +216,15 @@ private fun SettingsTab(modifier: Modifier = Modifier) {
 private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     val allToday by vm.todayHabits.collectAsStateWithLifecycle()
     val allOther by vm.otherHabits.collectAsStateWithLifecycle()
-    val categories by vm.categories.collectAsStateWithLifecycle()
+    val categoryList by vm.categoryList.collectAsStateWithLifecycle()
+    val categoryColors by vm.categoryColors.collectAsStateWithLifecycle()
+    val categoryError by vm.categoryError.collectAsStateWithLifecycle()
+    // Penyaring hanya menampilkan kategori yang dipakai minimal satu kebiasaan.
+    val usedCategories = remember(categoryList) { categoryList.filter { it.habitCount > 0 } }
     var filter by rememberSaveable { mutableStateOf("") }
     var managingCategory by remember { mutableStateOf(false) }
     // Penyaring yang kategorinya sudah tidak dipakai otomatis kembali ke "Semua".
-    val activeFilter = if (filter in categories) filter else ""
+    val activeFilter = if (usedCategories.any { it.name == filter }) filter else ""
     val habits = remember(allToday, activeFilter) {
         if (activeFilter.isEmpty()) allToday else allToday.filter { it.category == activeFilter }
     }
@@ -332,10 +339,10 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier
                 )
             }
-            if (categories.isNotEmpty()) {
+            if (usedCategories.isNotEmpty()) {
                 item {
                     CategoryChips(
-                        categories = categories,
+                        categories = usedCategories,
                         selected = activeFilter,
                         onSelect = { filter = it },
                         onManage = { managingCategory = true }
@@ -374,6 +381,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     onToggle = { vm.setDone(habit.id, it) },
                     onAddAmount = { vm.addAmount(habit.id, it) },
                     onSetAmount = { vm.setAmount(habit.id, it) },
+                    categoryTint = categoryColors[habit.category]?.let { categoryColor(it) },
                     onEdit = {
                         vm.clearEditError()
                         toEdit = habit
@@ -398,6 +406,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         onToggle = { vm.setDone(habit.id, it) },
                         onAddAmount = { vm.addAmount(habit.id, it) },
                         onSetAmount = { vm.setAmount(habit.id, it) },
+                        categoryTint = categoryColors[habit.category]?.let { categoryColor(it) },
                         onEdit = {
                             vm.clearEditError()
                             toEdit = habit
@@ -418,6 +427,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     }
 
     if (adding) {
+        var creatingForAdd by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { closeAdd() },
             title = { Text("Kebiasaan baru") },
@@ -455,10 +465,14 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     )
                     Text("Hari", style = MaterialTheme.typography.labelLarge)
                     DayPicker(mask = addMask, onChange = { addMask = it })
-                    CategoryField(
-                        value = addCategory,
-                        existing = categories,
-                        onChange = { addCategory = it }
+                    CategoryPicker(
+                        selected = addCategory,
+                        categories = categoryList,
+                        onSelect = { addCategory = it },
+                        onAddNew = {
+                            vm.clearCategoryError()
+                            creatingForAdd = true
+                        }
                     )
                     TargetField(
                         key = "add",
@@ -476,20 +490,43 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             confirmButton = { TextButton(onClick = { submit() }) { Text("Tambah") } },
             dismissButton = { TextButton(onClick = { closeAdd() }) { Text("Batal") } }
         )
+        if (creatingForAdd) {
+            CategoryEditDialog(
+                title = "Kategori baru",
+                initialName = "",
+                initialColor = categoryList.size % PALETTE_SIZE,
+                habitCount = 0,
+                error = categoryError,
+                onClearError = { vm.clearCategoryError() },
+                onSave = { name, color ->
+                    vm.addCategory(name, color) {
+                        addCategory = it
+                        creatingForAdd = false
+                    }
+                },
+                onDelete = null,
+                onDismiss = { creatingForAdd = false }
+            )
+        }
     }
 
-    if (managingCategory && activeFilter.isNotEmpty()) {
-        CategoryManageDialog(
-            name = activeFilter,
-            count = (allToday + allOther).count { it.category == activeFilter },
-            onRename = { newName ->
-                vm.renameCategory(activeFilter, newName) {
+    val selectedCategory = categoryList.firstOrNull { it.name == activeFilter }
+    if (managingCategory && selectedCategory != null) {
+        CategoryEditDialog(
+            title = "Ubah kategori",
+            initialName = selectedCategory.name,
+            initialColor = selectedCategory.colorIndex,
+            habitCount = selectedCategory.habitCount,
+            error = categoryError,
+            onClearError = { vm.clearCategoryError() },
+            onSave = { name, color ->
+                vm.updateCategory(selectedCategory.id, name, color) {
                     filter = it
                     managingCategory = false
                 }
             },
             onDelete = {
-                vm.renameCategory(activeFilter, "") {
+                vm.deleteCategory(selectedCategory.id) {
                     filter = ""
                     managingCategory = false
                 }
@@ -506,6 +543,7 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         var newTarget by remember(habit.id) { mutableIntStateOf(habit.targetValue) }
         var newUnit by remember(habit.id) { mutableStateOf(habit.unit) }
         var newCategory by remember(habit.id) { mutableStateOf(habit.category) }
+        var creatingForEdit by remember(habit.id) { mutableStateOf(false) }
         val editError by vm.editError.collectAsStateWithLifecycle()
         val save = {
             vm.editHabit(
@@ -554,10 +592,14 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     )
                     Text("Hari", style = MaterialTheme.typography.labelLarge)
                     DayPicker(mask = newMask, onChange = { newMask = it })
-                    CategoryField(
-                        value = newCategory,
-                        existing = categories,
-                        onChange = { newCategory = it }
+                    CategoryPicker(
+                        selected = newCategory,
+                        categories = categoryList,
+                        onSelect = { newCategory = it },
+                        onAddNew = {
+                            vm.clearCategoryError()
+                            creatingForEdit = true
+                        }
                     )
                     TargetField(
                         key = habit.id,
@@ -582,6 +624,24 @@ private fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                 }) { Text("Batal") }
             }
         )
+        if (creatingForEdit) {
+            CategoryEditDialog(
+                title = "Kategori baru",
+                initialName = "",
+                initialColor = categoryList.size % PALETTE_SIZE,
+                habitCount = 0,
+                error = categoryError,
+                onClearError = { vm.clearCategoryError() },
+                onSave = { name, color ->
+                    vm.addCategory(name, color) {
+                        newCategory = it
+                        creatingForEdit = false
+                    }
+                },
+                onDelete = null,
+                onDismiss = { creatingForEdit = false }
+            )
+        }
     }
 
     toDelete?.let { habit ->
@@ -609,6 +669,7 @@ private fun HabitRow(
     onToggle: (Boolean) -> Unit,
     onAddAmount: (Int) -> Unit,
     onSetAmount: (Int) -> Unit,
+    categoryTint: Color?,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -637,11 +698,17 @@ private fun HabitRow(
                     else MaterialTheme.colorScheme.onSurface
                 )
                 if (habit.category.isNotBlank()) {
-                    Text(
-                        habit.category,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (categoryTint != null) {
+                            CategoryDot(categoryTint, size = 8.dp)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            habit.category,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 if (streak >= 2) {
                     Text(
@@ -720,6 +787,7 @@ private fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier =
     LaunchedEffect(period) { vm.setPeriod(period) }
     val state by vm.progress.collectAsStateWithLifecycle()
     val s = state
+    val categoryColors by vm.categoryColors.collectAsStateWithLifecycle()
     var editDate by remember { mutableStateOf<LocalDate?>(null) }
 
     Column(
@@ -773,7 +841,7 @@ private fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier =
         }
 
         HabitStatsCard(s)
-        CategoryStatsCard(s.habitStats)
+        CategoryStatsCard(s.habitStats, categoryColors)
 
         ReviewCard(s)
 

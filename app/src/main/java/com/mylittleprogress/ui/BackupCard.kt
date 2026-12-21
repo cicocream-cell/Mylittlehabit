@@ -27,9 +27,13 @@ import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.AppDatabase
+import com.mylittleprogress.data.CategoryEntity
 import com.mylittleprogress.data.CompletionEntity
 import com.mylittleprogress.data.HabitEntity
+import com.mylittleprogress.data.MAX_CATEGORIES
+import com.mylittleprogress.data.MAX_CATEGORY_LENGTH
 import com.mylittleprogress.data.MAX_TARGET
+import com.mylittleprogress.data.PALETTE_SIZE
 import com.mylittleprogress.data.ProgressEntity
 import com.mylittleprogress.reminder.HabitReminderScheduler
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +62,8 @@ private data class RestoredHabit(
 
 private data class RestoredCompletion(val oldHabitId: Long, val date: String)
 
+private data class RestoredCategory(val name: String, val colorIndex: Int)
+
 private data class RestoredProgress(val oldHabitId: Long, val date: String, val amount: Int)
 
 object BackupManager {
@@ -74,6 +80,7 @@ object BackupManager {
         val infoById = dao.observeHabitInfos().first().associateBy { it.id }
         val completions = dao.observeAllCompletions().first()
         val progress = dao.observeAllProgress().first()
+        val categories = dao.observeCategories().first()
 
         val habitsJson = JSONArray()
         for (i in habits.indices) {
@@ -99,6 +106,14 @@ object BackupManager {
             completionsJson.put(item)
         }
 
+        val categoriesJson = JSONArray()
+        for (c in categories) {
+            val item = JSONObject()
+            item.put("name", c.name)
+            item.put("colorIndex", c.colorIndex)
+            categoriesJson.put(item)
+        }
+
         val progressJson = JSONArray()
         for (a in progress.sortedWith(compareBy({ it.habitId }, { it.date }))) {
             val item = JSONObject()
@@ -120,7 +135,8 @@ object BackupManager {
 
         val root = JSONObject()
         root.put("app", APP_TAG)
-        root.put("version", 4)
+        root.put("version", 5)
+        root.put("categories", categoriesJson)
         root.put("habits", habitsJson)
         root.put("completions", completionsJson)
         root.put("progress", progressJson)
@@ -186,6 +202,27 @@ object BackupManager {
                 )
             }
 
+            // Daftar kategori (cadangan lama tidak punya: dibentuk dari kategori kebiasaan).
+            val categoriesJson = root.optJSONArray("categories") ?: JSONArray()
+            val restoredCategories = ArrayList<RestoredCategory>()
+            fun addRestoredCategory(rawName: String, colorIndex: Int) {
+                val name = rawName.trim().take(MAX_CATEGORY_LENGTH)
+                if (name.isEmpty()) return
+                if (restoredCategories.size >= MAX_CATEGORIES) return
+                if (restoredCategories.any { it.name.equals(name, ignoreCase = true) }) return
+                restoredCategories.add(RestoredCategory(name, colorIndex))
+            }
+            for (i in 0 until categoriesJson.length()) {
+                val item = categoriesJson.getJSONObject(i)
+                addRestoredCategory(
+                    item.getString("name"),
+                    item.optInt("colorIndex", i).let { Math.floorMod(it, PALETTE_SIZE) }
+                )
+            }
+            for (h in restoredHabits) {
+                addRestoredCategory(h.category, restoredCategories.size % PALETTE_SIZE)
+            }
+
             val progressJson = root.optJSONArray("progress") ?: JSONArray()
             val restoredProgress = ArrayList<RestoredProgress>()
             for (i in 0 until progressJson.length()) {
@@ -228,6 +265,11 @@ object BackupManager {
                     dao.deleteHabit(h.id)
                 }
 
+                dao.clearCategories()
+                for ((index, c) in restoredCategories.withIndex()) {
+                    dao.insertCategory(CategoryEntity(name = c.name, colorIndex = c.colorIndex, sortOrder = index))
+                }
+
                 val idMap = HashMap<Long, Long>()
                 for ((index, h) in restoredHabits.withIndex()) {
                     val newId = dao.insertHabit(
@@ -240,7 +282,9 @@ object BackupManager {
                             sortOrder = index,
                             targetValue = h.targetValue,
                             unit = h.unit,
-                            category = h.category
+                            category = restoredCategories
+                                .firstOrNull { it.name.equals(h.category, ignoreCase = true) }
+                                ?.name ?: ""
                         )
                     )
                     idMap[h.oldId] = newId
