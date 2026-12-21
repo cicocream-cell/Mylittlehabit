@@ -70,7 +70,7 @@ fun RankBadge(info: RankInfo, size: Dp, modifier: Modifier = Modifier) {
 @Composable
 fun RankChip(info: RankInfo, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.pressScale(onClick),
+        modifier = Modifier.pressScale(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RankBadge(info, 22.dp)
