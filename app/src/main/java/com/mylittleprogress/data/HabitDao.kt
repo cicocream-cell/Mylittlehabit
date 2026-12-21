@@ -60,6 +60,9 @@ interface HabitDao {
         category: String
     )
 
+    @Query("UPDATE habits SET category = :newName WHERE category = :oldName")
+    suspend fun renameCategory(oldName: String, newName: String)
+
     @Query("SELECT targetValue FROM habits WHERE id = :id")
     suspend fun targetOf(id: Long): Int?
 
