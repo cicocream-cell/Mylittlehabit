@@ -63,6 +63,37 @@ interface HabitDao {
     @Query("UPDATE habits SET category = :newName WHERE category = :oldName")
     suspend fun renameCategory(oldName: String, newName: String)
 
+    @Query(
+        """
+        SELECT c.id AS id, c.name AS name, c.colorIndex AS colorIndex, c.sortOrder AS sortOrder,
+               (SELECT COUNT(*) FROM habits h WHERE h.category = c.name) AS habitCount
+        FROM categories c
+        ORDER BY c.sortOrder, c.id
+        """
+    )
+    fun observeCategories(): Flow<List<CategoryWithCount>>
+
+    @Query("SELECT * FROM categories ORDER BY sortOrder, id")
+    suspend fun allCategories(): List<CategoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCategory(category: CategoryEntity): Long
+
+    @Query("UPDATE categories SET name = :name, colorIndex = :colorIndex WHERE id = :id")
+    suspend fun updateCategory(id: Long, name: String, colorIndex: Int)
+
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun deleteCategory(id: Long)
+
+    @Query("DELETE FROM categories")
+    suspend fun clearCategories()
+
+    @Query("UPDATE categories SET sortOrder = :order WHERE id = :id")
+    suspend fun setCategoryOrder(id: Long, order: Int)
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) + 1 FROM categories")
+    suspend fun nextCategoryOrder(): Int
+
     @Query("SELECT targetValue FROM habits WHERE id = :id")
     suspend fun targetOf(id: Long): Int?
 

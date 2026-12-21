@@ -12,6 +12,11 @@ const val ALL_DAYS = 127
 /** Batas atas target dan jumlah harian, supaya angka tetap masuk akal. */
 const val MAX_TARGET = 99_999
 
+/** Banyak warna kategori, panjang nama, dan jumlah kategori yang boleh dibuat. */
+const val PALETTE_SIZE = 8
+const val MAX_CATEGORY_LENGTH = 16
+const val MAX_CATEGORIES = 20
+
 @Entity(tableName = "habits")
 data class HabitEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -47,6 +52,23 @@ data class HabitEntity(
 data class CompletionEntity(
     val habitId: Long,
     val date: String
+)
+
+/** Daftar kategori milik pengguna. Kebiasaan menyimpan nama kategorinya di kolom category. */
+@Entity(tableName = "categories", indices = [Index(value = ["name"], unique = true)])
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    @ColumnInfo(defaultValue = "0") val colorIndex: Int = 0,
+    @ColumnInfo(defaultValue = "0") val sortOrder: Int = 0
+)
+
+data class CategoryWithCount(
+    val id: Long,
+    val name: String,
+    val colorIndex: Int,
+    val sortOrder: Int,
+    val habitCount: Int
 )
 
 /** Jumlah yang tercatat untuk satu kebiasaan bertarget pada satu tanggal. */

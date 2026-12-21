@@ -75,9 +75,39 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `categories` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, " +
+                "`colorIndex` INTEGER NOT NULL DEFAULT 0, " +
+                "`sortOrder` INTEGER NOT NULL DEFAULT 0)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_categories_name` ON `categories` (`name`)"
+        )
+        // Kategori yang sudah dipakai kebiasaan dijadikan daftar kategori, lengkap dengan warna.
+        val names = ArrayList<String>()
+        db.query(
+            "SELECT DISTINCT category FROM habits WHERE category != '' ORDER BY category COLLATE NOCASE"
+        ).use { cursor ->
+            while (cursor.moveToNext()) names.add(cursor.getString(0))
+        }
+        names.forEachIndexed { index, name ->
+            db.execSQL(
+                "INSERT OR IGNORE INTO categories (name, colorIndex, sortOrder) VALUES (?, ?, ?)",
+                arrayOf<Any>(name, index % PALETTE_SIZE, index)
+            )
+        }
+    }
+}
+
 @Database(
-    entities = [HabitEntity::class, CompletionEntity::class, ProgressEntity::class],
-    version = 7,
+    entities = [
+        HabitEntity::class, CompletionEntity::class, ProgressEntity::class, CategoryEntity::class
+    ],
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -114,7 +144,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "my_little_progress.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .addCallback(seed)
                     .build()
                     .also { instance = it }
