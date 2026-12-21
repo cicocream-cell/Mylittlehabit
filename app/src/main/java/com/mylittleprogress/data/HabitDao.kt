@@ -19,6 +19,9 @@ interface HabitDao {
         """
         SELECT h.id AS id, h.name AS name,
                h.daysMask AS daysMask, h.note AS note, h.remindAt AS remindAt, h.sortOrder AS sortOrder,
+               h.targetValue AS targetValue, h.unit AS unit, h.category AS category,
+               COALESCE((SELECT p.amount FROM progress_logs p
+                         WHERE p.habitId = h.id AND p.date = :today), 0) AS todayAmount,
                EXISTS(SELECT 1 FROM completions c
                       WHERE c.habitId = h.id AND c.date = :today) AS doneToday
         FROM habits h
@@ -42,8 +45,38 @@ interface HabitDao {
     @Query("UPDATE habits SET daysMask = :mask WHERE id = :id")
     suspend fun updateDays(id: Long, mask: Int)
 
-    @Query("UPDATE habits SET name = :name, note = :note, daysMask = :mask, remindAt = :remindAt WHERE id = :id")
-    suspend fun updateHabit(id: Long, name: String, note: String, mask: Int, remindAt: Int)
+    @Query(
+        "UPDATE habits SET name = :name, note = :note, daysMask = :mask, remindAt = :remindAt, " +
+            "targetValue = :targetValue, unit = :unit, category = :category WHERE id = :id"
+    )
+    suspend fun updateHabit(
+        id: Long,
+        name: String,
+        note: String,
+        mask: Int,
+        remindAt: Int,
+        targetValue: Int,
+        unit: String,
+        category: String
+    )
+
+    @Query("SELECT targetValue FROM habits WHERE id = :id")
+    suspend fun targetOf(id: Long): Int?
+
+    @Query("SELECT amount FROM progress_logs WHERE habitId = :habitId AND date = :date")
+    suspend fun amountOn(habitId: Long, date: String): Int?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM completions WHERE habitId = :habitId AND date = :date)")
+    suspend fun isDoneOn(habitId: Long, date: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProgress(progress: ProgressEntity)
+
+    @Query("DELETE FROM progress_logs WHERE habitId = :habitId AND date = :date")
+    suspend fun deleteProgress(habitId: Long, date: String)
+
+    @Query("SELECT habitId AS habitId, date AS date, amount AS amount FROM progress_logs")
+    fun observeAllProgress(): Flow<List<HabitAmount>>
 
     @Query("DELETE FROM habits WHERE id = :id")
     suspend fun deleteHabit(id: Long)
@@ -68,7 +101,7 @@ interface HabitDao {
     )
     fun observeHabitDays(from: String, to: String): Flow<List<HabitDays>>
 
-    @Query("SELECT id AS id, name AS name, createdAt AS createdAt, daysMask AS daysMask FROM habits ORDER BY sortOrder, createdAt, id")
+    @Query("SELECT id AS id, name AS name, createdAt AS createdAt, daysMask AS daysMask, category AS category FROM habits ORDER BY sortOrder, createdAt, id")
     fun observeHabitInfos(): Flow<List<HabitInfo>>
 
     @Query("SELECT habitId AS habitId, date AS date FROM completions WHERE date BETWEEN :from AND :to")
@@ -88,4 +121,17 @@ interface HabitDao {
 
     @Query("SELECT id AS id, daysMask AS daysMask FROM habits")
     fun observeSchedules(): Flow<List<HabitSchedule>>
+}
+
+/**
+ * Catat jumlah untuk kebiasaan bertarget. Kebiasaan dianggap selesai (ada di tabel completions)
+ * tepat ketika jumlah mencapai target, jadi streak, heatmap, dan pencapaian ikut bekerja
+ * tanpa perubahan. Panggil di dalam transaksi bila perlu.
+ */
+suspend fun HabitDao.recordAmount(habitId: Long, date: String, amount: Int, target: Int) {
+    val value = amount.coerceIn(0, MAX_TARGET)
+    if (value == 0) deleteProgress(habitId, date)
+    else upsertProgress(ProgressEntity(habitId, date, value))
+    if (target > 0 && value >= target) insertCompletion(CompletionEntity(habitId, date))
+    else deleteCompletion(habitId, date)
 }
