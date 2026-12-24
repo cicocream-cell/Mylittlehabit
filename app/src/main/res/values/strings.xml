@@ -1,3 +1,21 @@
 <resources>
     <string name="app_name">My Little Progress</string>
+
+    <!-- Tab utama -->
+    <string name="tab_today">Hari ini</string>
+    <string name="tab_progress">Progres</string>
+    <string name="tab_settings">Atur</string>
+
+    <!-- Sub-tab progres -->
+    <string name="period_week">Minggu</string>
+    <string name="period_month">Bulan</string>
+
+    <!-- Bagian pengaturan -->
+    <string name="settings_category">Kategori</string>
+    <string name="settings_reminder">Pengingat</string>
+    <string name="settings_security">Keamanan</string>
+    <string name="settings_accessibility">Aksesibilitas</string>
+    <string name="settings_data">Data</string>
+    <string name="settings_backup_title">Cadangan data</string>
+    <string name="settings_about">Tentang</string>
 </resources>
