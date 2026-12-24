@@ -85,6 +85,7 @@ fun MotivationCard(
             }
         }
         NoteCard(Modifier.padding(top = 12.dp))
+        AmbientCard(Modifier.padding(top = 12.dp))
     }
 
     if (editing) {
