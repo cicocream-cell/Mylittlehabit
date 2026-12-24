@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mylittleprogress.DayCell
 import com.mylittleprogress.HabitViewModel
+import androidx.compose.ui.res.stringResource
+import com.mylittleprogress.R
 import com.mylittleprogress.Period
 import com.mylittleprogress.ProgressState
 import com.mylittleprogress.data.ALL_DAYS
@@ -111,7 +113,7 @@ fun HabitScreen(vm: HabitViewModel) {
         ) {
             Spacer(Modifier.height(16.dp))
             Text(
-                "My Little Progress",
+                stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium.copy(
                     fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Bold
@@ -130,7 +132,11 @@ fun HabitScreen(vm: HabitViewModel) {
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.primary
             ) {
-                listOf("Hari ini", "Progres", "Atur").forEachIndexed { i, label ->
+                listOf(
+                    stringResource(R.string.tab_today),
+                    stringResource(R.string.tab_progress),
+                    stringResource(R.string.tab_settings)
+                ).forEachIndexed { i, label ->
                     Tab(
                         selected = pager.currentPage == i,
                         onClick = { scope.launch { pager.animateScrollToPage(i) } },
@@ -163,7 +169,10 @@ private fun ProgressPage(vm: HabitViewModel, modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.Center
         ) {
-            listOf(false to "Minggu", true to "Bulan").forEach { (value, label) ->
+            listOf(
+                false to stringResource(R.string.period_week),
+                true to stringResource(R.string.period_month)
+            ).forEach { (value, label) ->
                 TextButton(onClick = { monthly = value }) {
                     Text(
                         label,
@@ -186,26 +195,26 @@ private fun SettingsTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SettingsLabel("Kategori")
+        SettingsLabel(stringResource(R.string.settings_category))
         CategoryCard(vm)
-        SettingsLabel("Pengingat")
+        SettingsLabel(stringResource(R.string.settings_reminder))
         ReminderCard()
-        SettingsLabel("Keamanan")
+        SettingsLabel(stringResource(R.string.settings_security))
         LockCard()
-        SettingsLabel("Aksesibilitas")
+        SettingsLabel(stringResource(R.string.settings_accessibility))
         AccessibilityCard()
-        SettingsLabel("Data")
+        SettingsLabel(stringResource(R.string.settings_data))
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text("Cadangan data", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.settings_backup_title), fontWeight = FontWeight.Bold)
                 BackupCard(Modifier.padding(top = 4.dp))
             }
         }
-        SettingsLabel("Tentang")
+        SettingsLabel(stringResource(R.string.settings_about))
         AboutCard()
         Spacer(Modifier.height(8.dp))
     }
