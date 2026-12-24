@@ -39,7 +39,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg python3-numpy python3-pil
           for s in tools/generate_*.py; do python3 "$s"; done
-
+      - name: Jalankan unit test
+        run: gradle testDebugUnitTest --stacktrace
       - name: Build APK debug
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/kunci.p12
