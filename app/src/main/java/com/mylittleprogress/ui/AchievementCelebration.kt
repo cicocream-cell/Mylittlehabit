@@ -220,10 +220,7 @@ private fun CelebrationDialog(a: Achievement, onDismiss: () -> Unit) {
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                                if (badgeArtRes(a.title) != null) {
-                    BadgeArt(a.title, true, Modifier.size(150.dp).scale(pop))
-                } else {
-                                    if (badgeArtRes(a.title) != null) {
+                if (badgeArtRes(a.title) != null) {
                     BadgeArt(a.title, true, Modifier.size(150.dp).scale(pop))
                 } else {
                     Box(
@@ -239,7 +236,7 @@ private fun CelebrationDialog(a: Achievement, onDismiss: () -> Unit) {
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                     }
-                                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 Text(
                     "Pencapaian baru",
