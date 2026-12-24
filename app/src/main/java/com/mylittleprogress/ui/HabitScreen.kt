@@ -186,38 +186,3 @@ private fun ProgressPage(vm: HabitViewModel, modifier: Modifier = Modifier) {
         ProgressTab(vm, if (monthly) Period.MONTH else Period.WEEK, Modifier.weight(1f))
     }
 }
-
-@Composable
-private fun SettingsTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        SettingsLabel("Tampilan")
-        ThemePickerCard()
-        SettingsLabel(stringResource(R.string.settings_category))
-        CategoryCard(vm)
-        SettingsLabel(stringResource(R.string.settings_reminder))
-        ReminderCard()
-        SettingsLabel(stringResource(R.string.settings_security))
-        LockCard()
-        SettingsLabel(stringResource(R.string.settings_accessibility))
-        AccessibilityCard()
-        SettingsLabel(stringResource(R.string.settings_data))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text(stringResource(R.string.settings_backup_title), fontWeight = FontWeight.Bold)
-                BackupCard(Modifier.padding(top = 4.dp))
-            }
-        }
-        SettingsLabel(stringResource(R.string.settings_about))
-        AboutCard()
-        Spacer(Modifier.height(8.dp))
-    }
-}

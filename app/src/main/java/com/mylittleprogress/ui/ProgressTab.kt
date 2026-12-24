@@ -44,6 +44,16 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.Crossfade
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
@@ -92,6 +102,11 @@ import kotlinx.coroutines.launch
 
 // Tab Minggu dan Bulan
 
+private enum class ProgressSection(val title: String, val subtitle: String) {
+    ANALYSIS("Analisis & Grafik", "Insight, perbandingan kebiasaan, dan kategori"),
+    ACHIEVEMENTS("Gelar & Riwayat", "Peringkat, lencana pencapaian, dan heatmap 16 minggu")
+}
+
 @Composable
 internal fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier = Modifier) {
     LaunchedEffect(period) { vm.setPeriod(period) }
@@ -99,64 +114,85 @@ internal fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier 
     val s = state
     val categoryColors by vm.categoryColors.collectAsStateWithLifecycle()
     var editDate by remember { mutableStateOf<LocalDate?>(null) }
+    var activeSection by rememberSaveable { mutableStateOf<ProgressSection?>(null) }
 
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        // Tunggu data periode yang benar, supaya tidak berkedip dari tab sebelumnya.
-        if (s == null || s.period != period) return@Column
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(
-                onClick = { vm.previousPeriod() },
-                modifier = Modifier.semantics { contentDescription = "Periode sebelumnya" }
-            ) { Text("\u2039") }
-            Text(
-                s.title,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium
-            )
-            TextButton(
-                onClick = { vm.nextPeriod() },
-                enabled = s.canGoNext,
-                modifier = Modifier.semantics { contentDescription = "Periode berikutnya" }
-            ) { Text("\u203A") }
-        }
-
-        SummaryCard(s)
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    Crossfade(targetState = activeSection, label = "progressNav", modifier = modifier) { section ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(top = 12.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(Modifier.padding(16.dp)) {
-                if (period == Period.WEEK) {
-                    WeekBars(s.cells, onDayClick = { editDate = it })
-                    Spacer(Modifier.height(10.dp))
+            // Tunggu data periode yang benar, supaya tidak berkedip dari tab sebelumnya.
+            if (s == null || s.period != period) return@Column
+
+            if (section == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = { vm.previousPeriod() },
+                        modifier = Modifier.semantics { contentDescription = "Periode sebelumnya" }
+                    ) { Text("\u2039") }
                     Text(
-                        "Ketuk hari untuk mengubah centang.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        s.title,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
                     )
-                } else {
-                    MonthGrid(s.cells, onDayClick = { editDate = it })
+                    TextButton(
+                        onClick = { vm.nextPeriod() },
+                        enabled = s.canGoNext,
+                        modifier = Modifier.semantics { contentDescription = "Periode berikutnya" }
+                    ) { Text("\u203A") }
+                }
+
+                SummaryCard(s)
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        if (period == Period.WEEK) {
+                            WeekBars(s.cells, onDayClick = { editDate = it })
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "Ketuk hari untuk mengubah centang atau catatan refleksi.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            MonthGrid(s.cells, onDayClick = { editDate = it })
+                        }
+                    }
+                }
+
+                ProgressMenuCard(onOpen = { activeSection = it })
+            } else {
+                TextButton(onClick = { activeSection = null }) {
+                    Text("\u2039  Kembali", fontWeight = FontWeight.Medium)
+                }
+                Text(
+                    section.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                when (section) {
+                    ProgressSection.ANALYSIS -> {
+                        InsightCard(s)
+                        HabitStatsCard(s)
+                        CategoryStatsCard(s.habitStats, categoryColors)
+                        ReviewCard(s)
+                    }
+                    ProgressSection.ACHIEVEMENTS -> {
+                        OverviewCards(vm)
+                    }
                 }
             }
         }
-
-        SettingsLabel("Analisis")
-        InsightCard(s)
-        HabitStatsCard(s)
-        CategoryStatsCard(s.habitStats, categoryColors)
-        ReviewCard(s)
-
-        OverviewCards(vm)
     }
 
     val chosenDate = editDate
@@ -167,28 +203,162 @@ internal fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier 
 
 @Composable
 private fun SummaryCard(s: ProgressState) {
+    val targetFraction = if (s.possibleTotal > 0) (s.percent / 100f).coerceIn(0f, 1f) else 0f
+    val animatedSweep by animateFloatAsState(
+        targetValue = targetFraction * 360f,
+        animationSpec = tween(durationMillis = 650),
+        label = "donutSweep"
+    )
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(Modifier.padding(16.dp)) {
-            if (s.possibleTotal == 0) {
-                Text(
-                    "Belum ada kebiasaan. Tambahkan di tab Hari ini, lalu kemajuanmu muncul di sini.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Text(
-                    "${s.percent}%",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    "${s.doneTotal} dari ${s.possibleTotal} centang terselesaikan",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        if (s.possibleTotal == 0) {
+            Text(
+                "Belum ada kebiasaan. Tambahkan di tab Hari ini, lalu kemajuanmu muncul di sini.",
+                modifier = Modifier.padding(16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(92.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokeWidth = 11.dp.toPx()
+                        val pad = strokeWidth / 2f
+                        val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+                        drawArc(
+                            color = trackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = Offset(pad, pad),
+                            size = arcSize,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                        if (animatedSweep > 0f) {
+                            drawArc(
+                                color = primaryColor,
+                                startAngle = -90f,
+                                sweepAngle = animatedSweep,
+                                useCenter = false,
+                                topLeft = Offset(pad, pad),
+                                size = arcSize,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+                    Text(
+                        "${s.percent}%",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val mood = when {
+                        s.percent >= 80 -> "Konsistensi luar biasa"
+                        s.percent >= 50 -> "Ritme berjalan baik"
+                        s.percent > 0 -> "Awal yang bagus"
+                        else -> "Siap dimulai hari ini"
+                    }
+                    Text(
+                        mood,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "${s.doneTotal} dari ${s.possibleTotal} centang selesai",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressMenuCard(onOpen: (ProgressSection) -> Unit) {
+    val bg = MaterialTheme.colorScheme.primary
+    val fg = MaterialTheme.colorScheme.onPrimary
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            ProgressSection.entries.forEachIndexed { idx, section ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpen(section) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(bg, RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.size(20.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            val stroke = Stroke(width = w * 0.11f, cap = StrokeCap.Round)
+                            if (section == ProgressSection.ANALYSIS) {
+                                // Mini bar chart icon
+                                drawLine(fg, Offset(w * 0.20f, h * 0.80f), Offset(w * 0.20f, h * 0.52f), stroke.width, StrokeCap.Round)
+                                drawLine(fg, Offset(w * 0.50f, h * 0.80f), Offset(w * 0.50f, h * 0.22f), stroke.width, StrokeCap.Round)
+                                drawLine(fg, Offset(w * 0.80f, h * 0.80f), Offset(w * 0.80f, h * 0.38f), stroke.width, StrokeCap.Round)
+                            } else {
+                                // Trophy / medal circle + ribbon lines
+                                drawCircle(fg, radius = w * 0.28f, center = Offset(w * 0.50f, h * 0.38f), style = stroke)
+                                drawLine(fg, Offset(w * 0.38f, h * 0.62f), Offset(w * 0.30f, h * 0.88f), stroke.width, StrokeCap.Round)
+                                drawLine(fg, Offset(w * 0.62f, h * 0.62f), Offset(w * 0.70f, h * 0.88f), stroke.width, StrokeCap.Round)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            section.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            section.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "\u203A",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
+                }
+                if (idx < ProgressSection.entries.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 72.dp, end = 16.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    )
+                }
             }
         }
     }
