@@ -37,6 +37,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mylittleprogress.Achievement
+import java.util.Locale
+import java.time.format.DateTimeFormatter
+import com.mylittleprogress.DayCell
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import com.mylittleprogress.HabitViewModel
 import com.mylittleprogress.OverviewState
 
@@ -55,10 +61,30 @@ fun OverviewCards(vm: HabitViewModel) {
 @Composable
 private fun HeatmapCard(o: OverviewState) {
     val track = MaterialTheme.colorScheme.surfaceVariant
+    val primary = MaterialTheme.colorScheme.primary
+    val idLocale = remember { Locale.forLanguageTag("id-ID") }
+    val monthFmt = remember(idLocale) { DateTimeFormatter.ofPattern("MMM", idLocale) }
+    val detailFmt = remember(idLocale) { DateTimeFormatter.ofPattern("EEE, d MMM", idLocale) }
     var expanded by remember { mutableStateOf(true) }
+    var selectedCell by remember { mutableStateOf<DayCell?>(null) }
+
+    val weeks = remember(o.heat) { o.heat.chunked(7) }
+    val monthLabels = remember(weeks, monthFmt) {
+        var lastMonth = -1
+        weeks.map { week ->
+            val first = week.firstOrNull()?.date
+            if (first != null && first.monthValue != lastMonth) {
+                lastMonth = first.monthValue
+                first.format(monthFmt)
+            } else {
+                ""
+            }
+        }
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.padding(16.dp).animateContentSize()) {
@@ -73,40 +99,132 @@ private fun HeatmapCard(o: OverviewState) {
                 }
             }
             if (expanded) {
-            Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                o.heat.chunked(7).forEach { week ->
+                // Label bulan di atas grid
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Spacer(Modifier.width(26.dp))
+                    monthLabels.forEach { label ->
+                        Text(
+                            label,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                // Label hari di kiri + grid kotak interaktif
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        modifier = Modifier.width(26.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        week.forEach { c ->
-                            val filled = !c.isFuture && c.fraction > 0f
-                            val bg = if (filled) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f + c.fraction * 0.75f)
-                            } else {
-                                track.copy(alpha = if (c.isFuture) 0.45f else 1f)
-                            }
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1f)
-                                    .background(bg, RoundedCornerShape(3.dp))
+                        listOf("Sen", "", "Rab", "", "Jum", "", "Min").forEach { dayText ->
+                            Text(
+                                dayText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 1.dp)
                             )
                         }
                     }
+                    weeks.forEach { week ->
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            week.forEach { c ->
+                                val filled = !c.isFuture && c.fraction > 0f
+                                val bg = if (filled) {
+                                    primary.copy(alpha = 0.25f + c.fraction * 0.75f)
+                                } else {
+                                    track.copy(alpha = if (c.isFuture) 0.35f else 1f)
+                                }
+                                val isSelected = selectedCell?.date == c.date
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .background(bg, RoundedCornerShape(3.dp))
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier.border(
+                                                    width = 1.5.dp,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    shape = RoundedCornerShape(3.dp)
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable(enabled = !c.isFuture) {
+                                            selectedCell = if (isSelected) null else c
+                                        }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Legenda warna ringkas
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val picked = selectedCell
+                    Text(
+                        if (picked != null) {
+                            val pct = if (picked.total > 0) (picked.done * 100 / picked.total) else 0
+                            "${picked.date.format(detailFmt)} · $pct% (${picked.done}/${picked.total})"
+                        } else {
+                            "Ketuk kotak untuk detail hari"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (picked != null) FontWeight.Medium else FontWeight.Normal,
+                        color = if (picked != null) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            "Sedikit",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        listOf(0f, 0.3f, 0.6f, 0.85f, 1f).forEach { level ->
+                            val swatch = if (level == 0f) track else primary.copy(alpha = 0.25f + level * 0.75f)
+                            Box(
+                                Modifier
+                                    .size(10.dp)
+                                    .background(swatch, RoundedCornerShape(2.dp))
+                            )
+                        }
+                        Text(
+                            "Penuh",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
-
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "Tiap kotak satu hari, dari Senin di atas. Makin pekat, makin banyak kebiasaan yang selesai.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Row {
                 StatBlock("${o.perfectDays}", "hari sempurna", Modifier.weight(1f))
                 StatBlock("${o.bestStreak}", "streak terbaik", Modifier.weight(1f))

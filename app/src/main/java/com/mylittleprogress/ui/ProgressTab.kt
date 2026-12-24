@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
@@ -376,18 +377,25 @@ private fun ProgressMenuCard(onOpen: (ProgressSection) -> Unit) {
 // Minggu: satu batang per hari, tinggi mengikuti jumlah kebiasaan selesai.
 @Composable
 private fun WeekBars(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
+    val today = remember { LocalDate.now() }
+    val trackBg = Track.copy(alpha = 0.5f)
+    val primary = MaterialTheme.colorScheme.primary
+    val maxBarHeight = 100.dp
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(150.dp),
+            .height(164.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom
     ) {
         cells.forEach { c ->
-            val barHeight = if (c.isFuture || c.fraction == 0f) {
-                4.dp
+            val isToday = c.date == today
+            val pct = if (!c.isFuture && c.total > 0) (c.done * 100 / c.total) else 0
+            val fillHeight = if (c.isFuture || c.fraction == 0f) {
+                0.dp
             } else {
-                c.fraction.times(92f).dp.coerceAtLeast(8.dp)
+                (maxBarHeight * c.fraction).coerceAtLeast(8.dp)
             }
             Column(
                 modifier = Modifier
@@ -402,30 +410,46 @@ private fun WeekBars(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom
             ) {
-                if (!c.isFuture) {
+                if (!c.isFuture && c.total > 0) {
                     Text(
-                        "${c.done}",
+                        "$pct%",
                         modifier = Modifier.clearAndSetSemantics { },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isToday) primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(4.dp))
                 }
+                // Latar batang penuh (100%) agar mudah melihat seberapa dekat ke target harian.
                 Box(
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .height(barHeight)
+                        .height(maxBarHeight)
                         .background(
-                            if (c.fraction > 0f && !c.isFuture) MaterialTheme.colorScheme.primary else Track,
-                            RoundedCornerShape(6.dp)
+                            if (c.isFuture) trackBg.copy(alpha = 0.25f) else trackBg,
+                            RoundedCornerShape(8.dp)
+                        ),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    if (fillHeight > 0.dp) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(fillHeight)
+                                .background(
+                                    if (pct == 100) primary else primary.copy(alpha = 0.8f),
+                                    RoundedCornerShape(8.dp)
+                                )
                         )
-                )
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     dayLabels[c.date.dayOfWeek.value - 1],
                     modifier = Modifier.clearAndSetSemantics { },
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isToday) primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -435,6 +459,8 @@ private fun WeekBars(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
 // Bulan: kalender, makin pekat warnanya makin banyak kebiasaan selesai pada hari itu.
 @Composable
 private fun MonthGrid(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
+    val today = remember { LocalDate.now() }
+    val primary = MaterialTheme.colorScheme.primary
     val leading = cells.first().date.dayOfWeek.value - 1
     val slots: List<DayCell?> = List(leading) { null } + cells
 
@@ -459,17 +485,30 @@ private fun MonthGrid(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
                     if (c == null) {
                         Spacer(Modifier.weight(1f))
                     } else {
+                        val isToday = c.date == today
                         val filled = !c.isFuture && c.fraction > 0f
                         val bg = if (filled) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f + c.fraction.times(0.75f))
+                            primary.copy(alpha = 0.25f + c.fraction.times(0.75f))
                         } else {
-                            Track.copy(alpha = if (c.isFuture) 0.45f else 1f)
+                            Track.copy(alpha = if (c.isFuture) 0.35f else 1f)
                         }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f)
                                 .background(bg, RoundedCornerShape(8.dp))
+                                .then(
+                                    if (isToday) {
+                                        Modifier.border(
+                                            width = 2.dp,
+                                            color = if (filled && c.fraction > 0.55f) MaterialTheme.colorScheme.onSurface
+                                            else primary,
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .clickable(
                                     enabled = !c.isFuture,
                                     role = Role.Button,
@@ -482,8 +521,12 @@ private fun MonthGrid(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
                                 "${c.date.dayOfMonth}",
                                 modifier = Modifier.clearAndSetSemantics { },
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (filled && c.fraction > 0.55f) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface
+                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                                color = when {
+                                    filled && c.fraction > 0.55f -> MaterialTheme.colorScheme.onPrimary
+                                    c.isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
                             )
                         }
                     }
@@ -491,12 +534,41 @@ private fun MonthGrid(cells: List<DayCell>, onDayClick: (LocalDate) -> Unit) {
             }
         }
     }
-    Spacer(Modifier.height(10.dp))
-    Text(
-        "Makin pekat warnanya, makin banyak kebiasaan yang selesai. Ketuk tanggal untuk mengubah centang hari itu.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+    Spacer(Modifier.height(12.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            "Ketuk tanggal untuk edit",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                "Sedikit",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            listOf(0f, 0.3f, 0.6f, 0.85f, 1f).forEach { level ->
+                val swatch = if (level == 0f) Track else primary.copy(alpha = 0.25f + level * 0.75f)
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .background(swatch, RoundedCornerShape(2.dp))
+                )
+            }
+            Text(
+                "Penuh",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 @Composable
