@@ -46,7 +46,7 @@ jobs:
       - name: Buat nada alarm
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg python3-numpy
+          sudo apt-get install -y -qq ffmpeg python3-numpy python3-pil
           for s in tools/generate_*.py; do python3 "$s"; done
 
       - name: Build APK rilis
