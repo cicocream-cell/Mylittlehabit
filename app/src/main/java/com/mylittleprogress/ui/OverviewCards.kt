@@ -187,10 +187,14 @@ private fun AchievementsCard(items: List<Achievement>) {
             },
             title = { Text(a.title) },
             text = {
-                Text(
-                    if (a.unlocked) "${a.description}\n\n${line}"
-                    else "${a.description}\n\nProgres: ${a.current} dari ${a.target}"
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BadgeArt(a.title, a.unlocked, Modifier.size(160.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        if (a.unlocked) "${a.description}\n\n${line}"
+                        else "${a.description}\n\nProgres: ${a.current} dari ${a.target}"
+                    )
+                }
             }
         )
     }
@@ -245,13 +249,5 @@ private fun BadgeItem(a: Achievement, modifier: Modifier = Modifier, onClick: ()
             color = if (a.unlocked) MaterialTheme.colorScheme.onSurface
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
-                    text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    BadgeArt(a.title, a.unlocked, Modifier.size(160.dp))
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        if (a.unlocked) "${a.description}\n\n${line}"
-                        else "${a.description}\n\nProgres: ${a.current} dari ${a.target}"
-                    )
-                }
-            }
+    }
+}
