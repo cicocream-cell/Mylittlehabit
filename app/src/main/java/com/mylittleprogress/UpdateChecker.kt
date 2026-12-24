@@ -1,5 +1,6 @@
 package com.mylittleprogress
 
+import android.util.Log
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.material3.AlertDialog
@@ -54,6 +55,7 @@ suspend fun checkForUpdate(currentVersion: String): UpdateInfo? =
             if (tag.isBlank() || !isNewer(tag, currentVersion)) return@withContext null
             UpdateInfo(tag.removePrefix("v"), json.optString("html_url"))
         } catch (e: Exception) {
+            Log.w("UpdateChecker", "Gagal memeriksa pembaruan", e)
             null
         }
     }
@@ -68,6 +70,7 @@ fun UpdatePrompt() {
         val current = try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
         } catch (e: Exception) {
+            Log.w("UpdateChecker", "Gagal membaca versionName", e)
             ""
         }
         if (current.isNotBlank()) info = checkForUpdate(current)
