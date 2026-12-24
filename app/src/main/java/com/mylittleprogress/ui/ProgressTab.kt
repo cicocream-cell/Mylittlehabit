@@ -155,6 +155,8 @@ internal fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier 
 
         ReviewCard(s)
 
+        InsightCard(s)
+
         OverviewCards(vm)
     }
 
@@ -384,5 +386,78 @@ private fun HabitStatsCard(s: ProgressState) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InsightCard(s: ProgressState) {
+    val activeStats = s.habitStats.filter { it.daysElapsed > 0 }
+    val bestHabit = activeStats.maxByOrNull { it.days.toFloat() / it.daysElapsed }
+    val worstHabit = if (activeStats.size >= 2) {
+        activeStats.minByOrNull { it.days.toFloat() / it.daysElapsed }?.takeIf { lowest ->
+            val bestRate = bestHabit?.let { it.days.toFloat() / it.daysElapsed } ?: 0f
+            lowest.days.toFloat() / lowest.daysElapsed < bestRate
+        }
+    } else null
+
+    val dayNames = listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
+    val bestDay = s.cells
+        .filter { !it.isFuture && it.total > 0 }
+        .groupBy { it.date.dayOfWeek.value - 1 }
+        .mapValues { (_, list) -> list.map { it.fraction }.average() }
+        .maxByOrNull { it.value }
+        ?.takeIf { it.value > 0.0 }
+
+    if (bestHabit == null && bestDay == null) return
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Insight periode ini", fontWeight = FontWeight.Bold)
+            bestHabit?.let { h ->
+                val pct = h.days * 100 / h.daysElapsed
+                InsightRow(
+                    label = "Paling konsisten",
+                    value = "${h.name} · $pct% (${h.days}/${h.daysElapsed} hari)"
+                )
+            }
+            worstHabit?.let { h ->
+                val pct = h.days * 100 / h.daysElapsed
+                InsightRow(
+                    label = "Perlu perhatian",
+                    value = "${h.name} · $pct% (${h.days}/${h.daysElapsed} hari)"
+                )
+            }
+            bestDay?.let { (idx, avg) ->
+                val pct = (avg * 100).toInt()
+                InsightRow(
+                    label = "Hari paling produktif",
+                    value = "${dayNames[idx]} · rata-rata $pct%"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InsightRow(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }

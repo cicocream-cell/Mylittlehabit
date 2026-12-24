@@ -43,6 +43,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -102,14 +103,35 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     // Penyaring hanya menampilkan kategori yang dipakai minimal satu kebiasaan.
     val usedCategories = remember(categoryList) { categoryList.filter { it.habitCount > 0 } }
     var filter by rememberSaveable { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var statusFilter by rememberSaveable { mutableIntStateOf(0) } // 0=Semua, 1=Belum, 2=Selesai
     var managingCategory by remember { mutableStateOf(false) }
     // Penyaring yang kategorinya sudah tidak dipakai otomatis kembali ke "Semua".
     val activeFilter = if (usedCategories.any { it.name == filter }) filter else ""
-    val habits = remember(allToday, activeFilter) {
-        if (activeFilter.isEmpty()) allToday else allToday.filter { it.category == activeFilter }
+    val trimmedQuery = searchQuery.trim()
+    val hasActiveFilter = activeFilter.isNotEmpty() || trimmedQuery.isNotEmpty() || statusFilter != 0
+    val matchesQuery: (HabitWithToday) -> Boolean = { h ->
+        trimmedQuery.isEmpty() ||
+            h.name.contains(trimmedQuery, ignoreCase = true) ||
+            h.note.contains(trimmedQuery, ignoreCase = true) ||
+            h.category.contains(trimmedQuery, ignoreCase = true)
     }
-    val otherHabits = remember(allOther, activeFilter) {
-        if (activeFilter.isEmpty()) allOther else allOther.filter { it.category == activeFilter }
+    val habits = remember(allToday, activeFilter, trimmedQuery, statusFilter) {
+        allToday.filter { h ->
+            (activeFilter.isEmpty() || h.category == activeFilter) &&
+                matchesQuery(h) &&
+                when (statusFilter) {
+                    1 -> !h.doneToday
+                    2 -> h.doneToday
+                    else -> true
+                }
+        }
+    }
+    val otherHabits = remember(allOther, activeFilter, trimmedQuery, statusFilter) {
+        if (statusFilter != 0) emptyList()
+        else allOther.filter { h ->
+            (activeFilter.isEmpty() || h.category == activeFilter) && matchesQuery(h)
+        }
     }
     val streaks by vm.streaks.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -219,6 +241,36 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier
                 )
             }
+            if (allToday.isNotEmpty() || allOther.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Cari kebiasaan...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    TextButton(onClick = { searchQuery = "" }) {
+                                        Text("×", style = MaterialTheme.typography.titleMedium)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Semua", "Belum", "Selesai").forEachIndexed { idx, label ->
+                                FilterChip(
+                                    selected = statusFilter == idx,
+                                    onClick = { statusFilter = idx },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             if (usedCategories.isNotEmpty()) {
                 item {
                     CategoryChips(
@@ -238,7 +290,14 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         onAction = { adding = true }
                     )
                 }
-            } else if (habits.isEmpty()) {
+            } else if (habits.isEmpty() && otherHabits.isEmpty() && hasActiveFilter) {
+                item {
+                    Text(
+                        "Tidak ada kebiasaan yang cocok dengan pencarian atau filter.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else if (allToday.isEmpty()) {
                 item {
                     Text(
                         "Tidak ada kebiasaan terjadwal hari ini. Istirahat dulu.",
@@ -248,7 +307,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             } else {
                 item {
                     Text(
-                        "${habits.count { it.doneToday }} dari ${habits.size} selesai hari ini",
+                        "${allToday.count { it.doneToday }} dari ${allToday.size} selesai hari ini",
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
