@@ -103,6 +103,7 @@ fun HabitScreen(vm: HabitViewModel) {
     val pager = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     val overview by vm.overview.collectAsStateWithLifecycle()
+    var openAchievementsTick by rememberSaveable { mutableIntStateOf(0) }
 
     Scaffold(containerColor = Color.Transparent) { inner ->
         Column(
@@ -128,6 +129,7 @@ fun HabitScreen(vm: HabitViewModel) {
                 )
                 overview?.let { ov ->
                     RankChip(Ranks.rankFor(Ranks.points(ov))) {
+                        openAchievementsTick++
                         scope.launch { pager.animateScrollToPage(1) }
                     }
                 }
@@ -155,7 +157,7 @@ fun HabitScreen(vm: HabitViewModel) {
             ) { page ->
                 when (page) {
                     0 -> TodayTab(vm, Modifier.fillMaxSize())
-                    1 -> ProgressPage(vm, Modifier.fillMaxSize())
+                    1 -> ProgressPage(vm, Modifier.fillMaxSize(), openAchievementsTick)
                     else -> SettingsTab(vm, Modifier.fillMaxSize())
                 }
             }
@@ -164,7 +166,11 @@ fun HabitScreen(vm: HabitViewModel) {
 }
 
 @Composable
-private fun ProgressPage(vm: HabitViewModel, modifier: Modifier = Modifier) {
+private fun ProgressPage(
+    vm: HabitViewModel,
+    modifier: Modifier = Modifier,
+    openAchievementsTick: Int = 0
+) {
     var monthly by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier) {
@@ -183,6 +189,6 @@ private fun ProgressPage(vm: HabitViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
-        ProgressTab(vm, if (monthly) Period.MONTH else Period.WEEK, Modifier.weight(1f))
+        ProgressTab(vm, if (monthly) Period.MONTH else Period.WEEK, Modifier.weight(1f), openAchievementsTick)
     }
 }

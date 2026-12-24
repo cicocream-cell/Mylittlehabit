@@ -109,13 +109,21 @@ private enum class ProgressSection(val title: String, val subtitle: String) {
 }
 
 @Composable
-internal fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier = Modifier) {
+internal fun ProgressTab(
+    vm: HabitViewModel,
+    period: Period,
+    modifier: Modifier = Modifier,
+    openAchievementsTick: Int = 0
+) {
     LaunchedEffect(period) { vm.setPeriod(period) }
     val state by vm.progress.collectAsStateWithLifecycle()
     val s = state
     val categoryColors by vm.categoryColors.collectAsStateWithLifecycle()
     var editDate by remember { mutableStateOf<LocalDate?>(null) }
     var activeSection by rememberSaveable { mutableStateOf<ProgressSection?>(null) }
+    LaunchedEffect(openAchievementsTick) {
+        if (openAchievementsTick > 0) activeSection = ProgressSection.ACHIEVEMENTS
+    }
 
     Crossfade(targetState = activeSection, label = "progressNav", modifier = modifier) { section ->
         Column(
@@ -527,6 +535,7 @@ private fun HabitStatsCard(s: ProgressState) {
                 } else {
                     0f
                 }
+                val pct = if (h.daysElapsed > 0) (h.days * 100 / h.daysElapsed) else 0
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -538,9 +547,10 @@ private fun HabitStatsCard(s: ProgressState) {
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "${h.days}/${h.daysElapsed} hari",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            "$pct%",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                     Spacer(Modifier.height(4.dp))
