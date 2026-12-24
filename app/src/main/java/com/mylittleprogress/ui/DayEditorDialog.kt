@@ -1,36 +1,41 @@
 package com.mylittleprogress.ui
 
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.clickable
+import android.content.Context
+import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.room.withTransaction
-import com.mylittleprogress.data.recordAmount
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.room.withTransaction
 import com.mylittleprogress.data.AppDatabase
 import com.mylittleprogress.data.CompletionEntity
 import com.mylittleprogress.data.HabitWithToday
+import com.mylittleprogress.data.recordAmount
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -38,12 +43,32 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Menyimpan catatan refleksi singkat per tanggal di SharedPreferences. */
+private object DailyReflection {
+    private const val PREFS = "daily_reflections"
+
+    fun load(context: Context, date: LocalDate): String =
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(date.toString(), "") ?: ""
+
+    fun save(context: Context, date: LocalDate, text: String) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val trimmed = text.trim()
+        prefs.edit().apply {
+            if (trimmed.isEmpty()) remove(date.toString())
+            else putString(date.toString(), trimmed)
+        }.apply()
+    }
+}
+
 @Composable
 fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
     val context = LocalContext.current
     val db = remember { AppDatabase.get(context) }
     val dao = remember { db.habitDao() }
     val scope = rememberCoroutineScope()
+    var reflection by remember(date) { mutableStateOf(DailyReflection.load(context, date)) }
 
     val habitsFlow = remember(date) { dao.observeHabits(date.toString()) }
     val habits by habitsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -79,9 +104,14 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
                     dao.insertCompletion(CompletionEntity(h.id, date.toString()))
                 }
             } catch (e: Exception) {
-                // Gagal menyimpan, abaikan agar tidak crash.
+                Log.w("DayEditorDialog", "Gagal mengubah centang tanggal $date", e)
             }
         }
+    }
+
+    val saveAndClose = {
+        DailyReflection.save(context, date, reflection)
+        onClose()
     }
 
     val title = date.format(
@@ -89,7 +119,7 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
     )
 
     AlertDialog(
-        onDismissRequest = onClose,
+        onDismissRequest = saveAndClose,
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -130,11 +160,21 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = reflection,
+                    onValueChange = { if (it.length <= 300) reflection = it },
+                    label = { Text("Refleksi hari ini") },
+                    placeholder = { Text("Catatan singkat untuk hari ini...") },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
-            TextButton(onClick = onClose) { Text("Selesai") }
+            TextButton(onClick = saveAndClose) { Text("Selesai") }
         }
     )
 }

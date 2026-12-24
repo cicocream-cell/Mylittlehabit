@@ -74,8 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mylittleprogress.DayCell
 import com.mylittleprogress.HabitViewModel
-import androidx.compose.ui.res.stringResource
 import com.mylittleprogress.R
+import androidx.compose.ui.res.stringResource
 import com.mylittleprogress.Period
 import com.mylittleprogress.ProgressState
 import com.mylittleprogress.data.ALL_DAYS
@@ -132,11 +132,7 @@ fun HabitScreen(vm: HabitViewModel) {
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.primary
             ) {
-                listOf(
-                    stringResource(R.string.tab_today),
-                    stringResource(R.string.tab_progress),
-                    stringResource(R.string.tab_settings)
-                ).forEachIndexed { i, label ->
+                listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), stringResource(R.string.tab_settings)).forEachIndexed { i, label ->
                     Tab(
                         selected = pager.currentPage == i,
                         onClick = { scope.launch { pager.animateScrollToPage(i) } },
@@ -169,10 +165,7 @@ private fun ProgressPage(vm: HabitViewModel, modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.Center
         ) {
-            listOf(
-                false to stringResource(R.string.period_week),
-                true to stringResource(R.string.period_month)
-            ).forEach { (value, label) ->
+            listOf(false to stringResource(R.string.period_week), true to stringResource(R.string.period_month)).forEach { (value, label) ->
                 TextButton(onClick = { monthly = value }) {
                     Text(
                         label,
@@ -195,6 +188,8 @@ private fun SettingsTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        SettingsLabel("Tampilan")
+        ThemePickerCard()
         SettingsLabel(stringResource(R.string.settings_category))
         CategoryCard(vm)
         SettingsLabel(stringResource(R.string.settings_reminder))
