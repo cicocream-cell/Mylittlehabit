@@ -15,7 +15,7 @@ object AppLock {
     private const val KEY = "enabled"
 
     private val AUTH =
-        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+        BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
     fun isEnabled(context: Context): Boolean =
@@ -36,7 +36,7 @@ object AppLock {
         BiometricManager.from(context).canAuthenticate(AUTH) ==
             BiometricManager.BIOMETRIC_SUCCESS
 
-    private const val BIO = BiometricManager.Authenticators.BIOMETRIC_WEAK
+    private const val BIO = BiometricManager.Authenticators.BIOMETRIC_STRONG
 
     /**
      * Tampilkan sidik jari/wajah lebih dulu (dengan tombol "Pakai PIN HP").

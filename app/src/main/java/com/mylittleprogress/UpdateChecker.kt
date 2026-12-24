@@ -53,7 +53,9 @@ suspend fun checkForUpdate(currentVersion: String): UpdateInfo? =
             val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val tag = json.optString("tag_name")
             if (tag.isBlank() || !isNewer(tag, currentVersion)) return@withContext null
-            UpdateInfo(tag.removePrefix("v"), json.optString("html_url"))
+            val url = json.optString("html_url")
+            if (!url.startsWith("https://github.com/$REPO/")) return@withContext null
+            UpdateInfo(tag.removePrefix("v"), url)
         } catch (e: Exception) {
             Log.w("UpdateChecker", "Gagal memeriksa pembaruan", e)
             null
@@ -85,7 +87,9 @@ fun UpdatePrompt() {
             confirmButton = {
                 TextButton(onClick = {
                     dismissed = true
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.pageUrl)))
+                    if (update.pageUrl.startsWith("https://github.com/$REPO/")) {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.pageUrl)))
+                    }
                 }) { Text("Unduh") }
             },
             dismissButton = {
