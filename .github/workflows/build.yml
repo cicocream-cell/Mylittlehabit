@@ -34,6 +34,12 @@ jobs:
           test -n "$KEYSTORE_BASE64" || { echo "Secret KEYSTORE_BASE64 belum diisi"; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kunci.p12"
 
+      - name: Buat nada alarm
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg python3-numpy
+          python3 tools/generate_assets.py
+
       - name: Build APK debug
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/kunci.p12
