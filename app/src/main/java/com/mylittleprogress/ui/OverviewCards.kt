@@ -245,10 +245,13 @@ private fun BadgeItem(a: Achievement, modifier: Modifier = Modifier, onClick: ()
             color = if (a.unlocked) MaterialTheme.colorScheme.onSurface
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Text(
-            if (a.unlocked) "Terbuka" else "${a.current}/${a.target}",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (a.unlocked) primary else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
+                    text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BadgeArt(a.title, a.unlocked, Modifier.size(160.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        if (a.unlocked) "${a.description}\n\n${line}"
+                        else "${a.description}\n\nProgres: ${a.current} dari ${a.target}"
+                    )
+                }
+            }
