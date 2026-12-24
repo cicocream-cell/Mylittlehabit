@@ -103,8 +103,8 @@ internal fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier 
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(top = 12.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // Tunggu data periode yang benar, supaya tidak berkedip dari tab sebelumnya.
         if (s == null || s.period != period) return@Column
@@ -150,12 +150,11 @@ internal fun ProgressTab(vm: HabitViewModel, period: Period, modifier: Modifier 
             }
         }
 
+        SettingsLabel("Analisis")
+        InsightCard(s)
         HabitStatsCard(s)
         CategoryStatsCard(s.habitStats, categoryColors)
-
         ReviewCard(s)
-
-        InsightCard(s)
 
         OverviewCards(vm)
     }

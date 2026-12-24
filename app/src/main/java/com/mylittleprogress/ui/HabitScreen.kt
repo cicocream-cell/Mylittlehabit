@@ -111,18 +111,25 @@ fun HabitScreen(vm: HabitViewModel) {
                 .imePadding()
                 .padding(horizontal = 20.dp)
         ) {
-            Spacer(Modifier.height(16.dp))
-            Text(
-                stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    stringResource(R.string.app_name),
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold
+                    )
                 )
-            )
-            overview?.let { ov ->
-                Spacer(Modifier.height(4.dp))
-                RankChip(Ranks.rankFor(Ranks.points(ov))) {
-                    scope.launch { pager.animateScrollToPage(1) }
+                overview?.let { ov ->
+                    RankChip(Ranks.rankFor(Ranks.points(ov))) {
+                        scope.launch { pager.animateScrollToPage(1) }
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -185,8 +192,8 @@ private fun SettingsTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SettingsLabel("Tampilan")
         ThemePickerCard()

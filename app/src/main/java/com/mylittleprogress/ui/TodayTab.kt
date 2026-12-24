@@ -105,6 +105,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     var filter by rememberSaveable { mutableStateOf("") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var statusFilter by rememberSaveable { mutableIntStateOf(0) } // 0=Semua, 1=Belum, 2=Selesai
+    var showFilters by rememberSaveable { mutableStateOf(false) }
     var managingCategory by remember { mutableStateOf(false) }
     // Penyaring yang kategorinya sudah tidak dipakai otomatis kembali ke "Semua".
     val activeFilter = if (usedCategories.any { it.name == filter }) filter else ""
@@ -231,8 +232,8 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(top = 14.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 MotivationCard(
@@ -242,6 +243,27 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                 )
             }
             if (allToday.isNotEmpty() || allOther.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            if (allToday.isEmpty()) "Belum ada jadwal hari ini"
+                            else "${allToday.count { it.doneToday }} dari ${allToday.size} selesai",
+                            color = if (allToday.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val filtersVisible = showFilters || hasActiveFilter
+                        TextButton(onClick = { showFilters = !filtersVisible }) {
+                            Text(if (filtersVisible) "Tutup filter" else "Cari & filter")
+                        }
+                    }
+                }
+            }
+            if ((showFilters || hasActiveFilter) && (allToday.isNotEmpty() || allOther.isNotEmpty())) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -268,17 +290,15 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                                 )
                             }
                         }
+                        if (usedCategories.isNotEmpty()) {
+                            CategoryChips(
+                                categories = usedCategories,
+                                selected = activeFilter,
+                                onSelect = { filter = it },
+                                onManage = { managingCategory = true }
+                            )
+                        }
                     }
-                }
-            }
-            if (usedCategories.isNotEmpty()) {
-                item {
-                    CategoryChips(
-                        categories = usedCategories,
-                        selected = activeFilter,
-                        onSelect = { filter = it },
-                        onManage = { managingCategory = true }
-                    )
                 }
             }
             if (allToday.isEmpty() && allOther.isEmpty()) {
@@ -304,14 +324,6 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            } else {
-                item {
-                    Text(
-                        "${allToday.count { it.doneToday }} dari ${allToday.size} selesai hari ini",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
             }
             items(shownToday, key = { it.id }) { habit ->
                 HabitRow(
@@ -333,9 +345,10 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                 item {
                     Text(
                         "Bukan jadwal hari ini",
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = 16.dp),
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
                 items(shownOther, key = { it.id }) { habit ->
