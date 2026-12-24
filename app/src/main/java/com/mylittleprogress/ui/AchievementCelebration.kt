@@ -220,19 +220,26 @@ private fun CelebrationDialog(a: Achievement, onDismiss: () -> Unit) {
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .scale(pop)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "\u2605",
-                        fontSize = 34.sp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
+                                if (badgeArtRes(a.title) != null) {
+                    BadgeArt(a.title, true, Modifier.size(150.dp).scale(pop))
+                } else {
+                                    if (badgeArtRes(a.title) != null) {
+                    BadgeArt(a.title, true, Modifier.size(150.dp).scale(pop))
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(76.dp)
+                            .scale(pop)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "\u2605",
+                            fontSize = 34.sp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                                    }
                 Spacer(Modifier.height(16.dp))
                 Text(
                     "Pencapaian baru",
