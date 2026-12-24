@@ -43,6 +43,12 @@ jobs:
             exit 1
           fi
 
+      - name: Buat nada alarm
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg python3-numpy
+          python3 tools/generate_assets.py
+
       - name: Build APK rilis
         env:
           RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/rilis.p12
