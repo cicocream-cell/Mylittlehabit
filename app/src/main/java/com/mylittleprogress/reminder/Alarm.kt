@@ -9,7 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
-import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mylittleprogress.MainActivity
@@ -91,10 +90,15 @@ object AlarmSupport {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
 
-        val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        // Tiap nada punya channel sendiri, karena bunyi channel tidak bisa diubah.
+        val effectiveChannel = ToneSettings.channelFor(context, channelId)
+        manager.notificationChannels
+            .filter { (it.id == channelId || it.id.startsWith("${channelId}_")) && it.id != effectiveChannel }
+            .forEach { manager.deleteNotificationChannel(it.id) }
+
+        val sound = ToneSettings.soundUri(context)
         val channel = NotificationChannel(
-            channelId, channelName(channelId), NotificationManager.IMPORTANCE_HIGH
+            effectiveChannel, channelName(channelId), NotificationManager.IMPORTANCE_HIGH
         ).apply {
             setSound(
                 sound,
@@ -119,7 +123,7 @@ object AlarmSupport {
             FLAGS
         )
 
-        val builder = NotificationCompat.Builder(context, channelId)
+        val builder = NotificationCompat.Builder(context, effectiveChannel)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("My Little Progress")
             .setContentText(text)
