@@ -39,13 +39,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg python3-numpy python3-pil
           for s in tools/generate_*.py; do python3 "$s"; done
-      - name: Jalankan unit test
-        run: gradle testDebugUnitTest --stacktrace
-      - name: Build APK debug
+          
+      - name: Tes & Build APK debug
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/kunci.p12
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle clean assembleDebug --stacktrace --no-build-cache
+        run: gradle testDebugUnitTest assembleDebug --stacktrace
 
       - name: Unggah APK
         uses: actions/upload-artifact@v4
