@@ -1,5 +1,6 @@
 package com.mylittleprogress.ui
 
+import android.util.Log
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -155,6 +156,7 @@ object BackupManager {
             output.use { it.write(json.toByteArray(Charsets.UTF_8)) }
             true
         } catch (e: Exception) {
+            Log.e("BackupCard", "Gagal menyimpan cadangan", e)
             false
         }
     }
@@ -315,6 +317,7 @@ object BackupManager {
 
             true
         } catch (e: Exception) {
+            Log.e("BackupCard", "Gagal memulihkan cadangan", e)
             false
         }
     }

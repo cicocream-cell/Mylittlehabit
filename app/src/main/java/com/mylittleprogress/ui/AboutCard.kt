@@ -1,5 +1,6 @@
 package com.mylittleprogress.ui
 
+import android.util.Log
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import android.content.Intent
@@ -59,6 +60,7 @@ fun AboutCard(modifier: Modifier = Modifier) {
         try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
         } catch (e: Exception) {
+            Log.w("AboutCard", "Gagal membaca versionName", e)
             ""
         }
     }
@@ -70,7 +72,8 @@ fun AboutCard(modifier: Modifier = Modifier) {
     fun open(url: String) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("AboutCard", "Gagal membuka tautan: $url", e)
             status = "Tidak ada aplikasi untuk membuka tautan ini."
         }
     }

@@ -1,5 +1,6 @@
 package com.mylittleprogress.ui
 
+import android.util.Log
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -52,8 +53,8 @@ object ShareCard {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(Intent.createChooser(intent, "Bagikan"))
-        } catch (_: Exception) {
-            // Gagal membuat atau membuka menu bagikan: lewati, aplikasi tetap jalan.
+        } catch (e: Exception) {
+            Log.w("ShareCard", "Gagal membagikan kartu pencapaian", e)
         }
     }
 
