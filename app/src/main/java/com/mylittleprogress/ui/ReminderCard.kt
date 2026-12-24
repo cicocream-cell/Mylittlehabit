@@ -40,6 +40,8 @@ import com.mylittleprogress.reminder.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.mylittleprogress.reminder.ReminderSettings
+import com.mylittleprogress.reminder.ToneSettings
+import com.mylittleprogress.reminder.Tones
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +53,8 @@ fun ReminderCard(modifier: Modifier = Modifier) {
     var showPicker by remember { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
     var loud by remember { mutableStateOf(AlarmSettings.isLoud(context)) }
+    var toneId by remember { mutableStateOf(ToneSettings.selectedId(context)) }
+    var showTones by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun turnOn() {
@@ -124,9 +128,34 @@ fun ReminderCard(modifier: Modifier = Modifier) {
                 }
             )
         }
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 12.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Nada alarm",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            TextButton(onClick = { showTones = true }) {
+                Text(Tones.byId(toneId)?.name ?: "Bawaan HP")
+            }
+        }
         if (enabled || denied) {
             NotificationWarning(Modifier.padding(horizontal = 16.dp))
         }
+    }
+
+    if (showTones) {
+        ToneDialog(
+            selectedId = toneId,
+            onSave = { id ->
+                ToneSettings.select(context, id)
+                toneId = id
+                showTones = false
+            },
+            onDismiss = { showTones = false }
+        )
     }
 
     if (showPicker) {
