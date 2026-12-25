@@ -35,6 +35,7 @@ import com.mylittleprogress.ui.AppBackground
 import com.mylittleprogress.ui.AutoBackup
 import com.mylittleprogress.ui.HabitScreen
 import com.mylittleprogress.ui.LockedIntro
+import com.mylittleprogress.ui.StartupSplash
 import com.mylittleprogress.ui.MyLittleProgressTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ class MainActivity : FragmentActivity() {
     private val viewModel: HabitViewModel by viewModels()
 
     private var locked by mutableStateOf(false)
+    private var splashDone by mutableStateOf(false)
     private var prompting = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,6 +56,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         // Putar layar membuat Activity dibuat ulang; jangan minta buka kunci lagi kalau sudah terbuka.
         locked = lockActive() && !sessionUnlocked
+        splashDone = sessionSplashDone || locked
         com.mylittleprogress.ui.A11y.init(this)
         setContent {
             MyLittleProgressTheme {
@@ -63,6 +66,11 @@ class MainActivity : FragmentActivity() {
                 AppBackground {
                 if (locked) {
                     LockedIntro(onUnlock = { promptUnlock() })
+                } else if (!splashDone) {
+                    StartupSplash(onFinish = {
+                        sessionSplashDone = true
+                        splashDone = true
+                    })
                 } else if (onboarding) {
                     OnboardingScreen(onFinish = {
                         OnboardingState.setDone(this@MainActivity)
@@ -145,6 +153,7 @@ class MainActivity : FragmentActivity() {
         // Disimpan di level proses supaya selamat dari putar layar, dan otomatis
         // kembali terkunci kalau proses aplikasi dimatikan sistem.
         var sessionUnlocked = false
+        var sessionSplashDone = false
         var stoppedAt = 0L
     }
 }
