@@ -1,6 +1,7 @@
 package com.mylittleprogress.ui
 
 import android.content.Context
+import com.mylittleprogress.widget.HabitWidgetProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,6 +79,7 @@ object ThemeStore {
             .edit()
             .putInt(KEY_PALETTE, palette.id)
             .apply()
+        HabitWidgetProvider.refresh(context)
     }
 }
 
