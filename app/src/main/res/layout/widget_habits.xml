@@ -25,7 +25,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="My Little Progress"
-                android:textColor="#FF1F2A33"
+                android:textColor="@color/widget_title"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -35,7 +35,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="Ketuk untuk membuka"
-                android:textColor="#FF5E6B75"
+                android:textColor="@color/widget_subtitle"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -57,7 +57,7 @@
         android:layout_marginTop="8dp"
         android:max="100"
         android:progress="0"
-        android:progressBackgroundTint="#FFE1E7EB"
+        android:progressBackgroundTint="@color/widget_track"
         android:progressTint="#FF3F7D58" />
 
     <TextView
@@ -68,7 +68,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:paddingVertical="3dp"
-        android:textColor="#FF1F2A33"
+        android:textColor="@color/widget_title"
         android:textSize="13sp"
         android:visibility="gone" />
 
@@ -79,7 +79,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:paddingVertical="3dp"
-        android:textColor="#FF1F2A33"
+        android:textColor="@color/widget_title"
         android:textSize="13sp"
         android:visibility="gone" />
 
@@ -90,7 +90,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:paddingVertical="3dp"
-        android:textColor="#FF1F2A33"
+        android:textColor="@color/widget_title"
         android:textSize="13sp"
         android:visibility="gone" />
 </LinearLayout>
