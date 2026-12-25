@@ -1,5 +1,6 @@
 package com.mylittleprogress.reminder
 
+import android.util.Log
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -89,8 +90,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 val bit = 1 shl (LocalDate.now().dayOfWeek.value - 1)
                 val left = habits.count { !it.doneToday && (it.daysMask and bit) != 0 }
                 if (left > 0) showNotification(app, left)
-            } catch (_: Exception) {
-                // Pengingat boleh dilewati sekali, jangan sampai crash.
+            } catch (e: Exception) {
+                Log.w("Reminder", "Gagal menampilkan pengingat harian", e)
             } finally {
                 pending.finish()
             }
@@ -155,14 +156,15 @@ class BootReceiver : BroadcastReceiver() {
 
         val app = context.applicationContext
         if (ReminderSettings.isEnabled(app)) ReminderScheduler.schedule(app)
+        if (WeeklySummarySettings.isEnabled(app)) WeeklySummaryScheduler.schedule(app)
 
         // Pengingat per kebiasaan juga ikut dijadwalkan ulang.
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 HabitReminderScheduler.scheduleAll(app)
-            } catch (_: Exception) {
-                // Dilewati; jadwal dipulihkan lagi saat aplikasi dibuka.
+            } catch (e: Exception) {
+                Log.w("Reminder", "Gagal menjadwalkan ulang pengingat setelah boot", e)
             } finally {
                 pending.finish()
             }
