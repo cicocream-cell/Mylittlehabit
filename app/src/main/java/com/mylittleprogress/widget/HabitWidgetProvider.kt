@@ -7,6 +7,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.mylittleprogress.ui.ThemeStore
+import com.mylittleprogress.ui.AppThemePalette
+import androidx.compose.ui.graphics.toArgb
+import android.os.Build
+import android.content.res.Configuration
+import android.content.res.ColorStateList
 import android.view.View
 import android.widget.RemoteViews
 import androidx.room.withTransaction
@@ -140,6 +146,12 @@ class HabitWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
+            ThemeStore.init(context)
+            val palette = AppThemePalette.fromId(ThemeStore.selectedId)
+            val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            val isDark = nightMode == Configuration.UI_MODE_NIGHT_YES
+            val accentArgb = (if (isDark) palette.darkPrimary else palette.lightPrimary).toArgb()
+
             val rowIds = listOf(R.id.widget_item_1, R.id.widget_item_2, R.id.widget_item_3)
 
             for (id in ids) {
@@ -147,7 +159,15 @@ class HabitWidgetProvider : AppWidgetProvider() {
                     setTextViewText(R.id.widget_title, "My Little Progress")
                     setTextViewText(R.id.widget_subtitle, subtitle)
                     setTextViewText(R.id.widget_percent, badge)
+                    setTextColor(R.id.widget_percent, accentArgb)
                     setProgressBar(R.id.widget_progress, 100, if (frozen) 100 else pct, false)
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        setColorStateList(
+                            R.id.widget_progress,
+                            "setProgressTintList",
+                            ColorStateList.valueOf(accentArgb)
+                        )
+                    }
                     setOnClickPendingIntent(R.id.widget_header, openPending)
 
                     for (i in rowIds.indices) {
