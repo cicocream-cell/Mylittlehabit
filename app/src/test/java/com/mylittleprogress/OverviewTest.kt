@@ -135,4 +135,20 @@ class OverviewTest {
         assertEquals(0f, cell.fraction, 0.0001f)
         assertEquals(0, progress.percent)
     }
+
+    @Test
+    fun frozenDate_preservesStreakWithoutBreaking() {
+        val start = LocalDate.of(2026, 12, 1)
+        val today = start.plusDays(4)
+        val habits = listOf(habit(1L, "Olahraga", start))
+        // Hari 2 tidak dicentang, tetapi ditandai sebagai hari istirahat (freeze)
+        val completions = listOf(0L, 1L, 3L, 4L).map {
+            HabitDate(1L, start.plusDays(it).toString())
+        }
+        val frozen = setOf(start.plusDays(2).toString())
+
+        val state = Overview.build(today, habits, completions, zone, frozenDates = frozen)
+
+        assertEquals(4, state.bestStreak)
+    }
 }
