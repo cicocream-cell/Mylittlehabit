@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.AppDatabase
+import com.mylittleprogress.widget.HabitWidgetProvider
+import com.mylittleprogress.StreakFreezeStore
+import com.mylittleprogress.HabitArchiveStore
 import com.mylittleprogress.data.CategoryEntity
 import com.mylittleprogress.data.CompletionEntity
 import com.mylittleprogress.data.HabitEntity
@@ -134,9 +137,24 @@ object BackupManager {
         val quotesJson = JSONArray()
         for (q in QuoteStore.load(app)) quotesJson.put(q)
 
+        val reflectionsJson = JSONObject()
+        val reflPrefs = app.getSharedPreferences("daily_reflections", Context.MODE_PRIVATE)
+        for (entry in reflPrefs.all.entries.sortedBy { it.key }) {
+            val value = entry.value
+            if (value is String) reflectionsJson.put(entry.key, value)
+        }
+
+        val frozenJson = JSONArray()
+        for (d in StreakFreezeStore.allDates(app).sorted()) frozenJson.put(d)
+
+        val archivedJson = JSONArray()
+        for (id in HabitArchiveStore.getIds(app).sorted()) archivedJson.put(id)
+
+        ThemeStore.init(app)
+
         val root = JSONObject()
         root.put("app", APP_TAG)
-        root.put("version", 5)
+        root.put("version", 6)
         root.put("categories", categoriesJson)
         root.put("habits", habitsJson)
         root.put("completions", completionsJson)
@@ -144,6 +162,10 @@ object BackupManager {
         root.put("notes", notesJson)
         root.put("quotes", quotesJson)
         root.put("reviews", ReviewStore.toJson(app))
+        root.put("reflections", reflectionsJson)
+        root.put("frozenDates", frozenJson)
+        root.put("archivedIds", archivedJson)
+        root.put("themePalette", ThemeStore.selectedId)
 
         root.toString()
     }
@@ -255,12 +277,35 @@ object BackupManager {
             for (i in 0 until quotesJson.length()) quotes.add(quotesJson.getString(i))
 
             val reviewsJson = root.optJSONObject("reviews")
+            val reflectionsJson = root.optJSONObject("reflections")
+            val reflections = HashMap<String, String>()
+            if (reflectionsJson != null) {
+                val rKeys = reflectionsJson.keys()
+                while (rKeys.hasNext()) {
+                    val k = rKeys.next()
+                    reflections[k] = reflectionsJson.getString(k)
+                }
+            }
+            val frozenJson = root.optJSONArray("frozenDates")
+            val frozenDates = if (frozenJson != null) {
+                (0 until frozenJson.length()).map { frozenJson.getString(it) }.toSet()
+            } else {
+                null
+            }
+            val archivedJson = root.optJSONArray("archivedIds")
+            val oldArchivedIds = if (archivedJson != null) {
+                (0 until archivedJson.length()).map { archivedJson.getLong(it) }.toSet()
+            } else {
+                null
+            }
+            val restoredPalette = if (root.has("themePalette")) root.optInt("themePalette", 0) else null
 
             // Mulai mengganti data. Satu transaksi: berhasil semua, atau tidak berubah sama sekali.
             val db = AppDatabase.get(app)
             val dao = db.habitDao()
             val oldIds = ArrayList<Long>()
             val reminders = ArrayList<Pair<Long, Int>>()
+            val idMap = HashMap<Long, Long>()
             db.withTransaction {
                 for (h in dao.observeHabitInfos().first()) {
                     oldIds.add(h.id)
@@ -308,6 +353,30 @@ object BackupManager {
             noteEditor.apply()
             QuoteStore.save(app, quotes)
             if (reviewsJson != null) ReviewStore.restore(app, reviewsJson)
+            if (reflectionsJson != null) {
+                val reflEditor = app.getSharedPreferences("daily_reflections", Context.MODE_PRIVATE).edit()
+                reflEditor.clear()
+                for ((k, v) in reflections) reflEditor.putString(k, v)
+                reflEditor.apply()
+            }
+            if (frozenDates != null) {
+                app.getSharedPreferences("streak_freeze", Context.MODE_PRIVATE)
+                    .edit()
+                    .putStringSet("frozen_dates", HashSet(frozenDates))
+                    .apply()
+            }
+            if (oldArchivedIds != null) {
+                val mapped = oldArchivedIds.mapNotNull { idMap[it] }.toSet()
+                app.getSharedPreferences("habit_archive", Context.MODE_PRIVATE)
+                    .edit()
+                    .putStringSet("archived_ids", HashSet(mapped.map { it.toString() }))
+                    .apply()
+                HabitArchiveStore.init(app)
+            }
+            if (restoredPalette != null) {
+                ThemeStore.select(app, AppThemePalette.fromId(restoredPalette))
+            }
+            HabitWidgetProvider.refresh(app)
 
             // Pengingat diatur setelah data tersimpan.
             runCatching {

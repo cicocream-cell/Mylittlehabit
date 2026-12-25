@@ -37,6 +37,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.mylittleprogress.reminder.AlarmSettings
 import com.mylittleprogress.reminder.HabitReminderScheduler
 import com.mylittleprogress.reminder.ReminderScheduler
+import com.mylittleprogress.reminder.WeeklySummarySettings
+import com.mylittleprogress.reminder.WeeklySummaryScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.mylittleprogress.reminder.ReminderSettings
@@ -48,6 +50,7 @@ import com.mylittleprogress.reminder.Tones
 fun ReminderCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(ReminderSettings.isEnabled(context)) }
+    var weeklyEnabled by remember { mutableStateOf(WeeklySummarySettings.isEnabled(context)) }
     var hour by remember { mutableIntStateOf(ReminderSettings.hour(context)) }
     var minute by remember { mutableIntStateOf(ReminderSettings.minute(context)) }
     var showPicker by remember { mutableStateOf(false) }
@@ -140,6 +143,31 @@ fun ReminderCard(modifier: Modifier = Modifier) {
             TextButton(onClick = { showTones = true }) {
                 Text(Tones.byId(toneId)?.name ?: "Bawaan HP")
             }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Ringkasan mingguan",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    "Rekap tiap Minggu pukul 20:00",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = weeklyEnabled,
+                onCheckedChange = { on ->
+                    weeklyEnabled = on
+                    WeeklySummarySettings.setEnabled(context, on)
+                    if (on) WeeklySummaryScheduler.schedule(context)
+                    else WeeklySummaryScheduler.cancel(context)
+                }
+            )
         }
         if (enabled || denied) {
             NotificationWarning(Modifier.padding(horizontal = 16.dp))
