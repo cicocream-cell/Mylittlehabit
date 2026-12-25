@@ -33,6 +33,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.withTransaction
 import com.mylittleprogress.data.AppDatabase
+import java.time.YearMonth
+import com.mylittleprogress.widget.HabitWidgetProvider
+import com.mylittleprogress.StreakFreezeStore
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Switch
 import com.mylittleprogress.data.CompletionEntity
 import com.mylittleprogress.data.HabitWithToday
 import com.mylittleprogress.data.recordAmount
@@ -69,6 +74,9 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
     val dao = remember { db.habitDao() }
     val scope = rememberCoroutineScope()
     var reflection by remember(date) { mutableStateOf(DailyReflection.load(context, date)) }
+    var frozen by remember(date) { mutableStateOf(StreakFreezeStore.isFrozen(context, date)) }
+    var freezeMsg by remember(date) { mutableStateOf<String?>(null) }
+    val usedFreeze = StreakFreezeStore.countInMonth(context, YearMonth.from(date))
 
     val habitsFlow = remember(date) { dao.observeHabits(date.toString()) }
     val habits by habitsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -106,6 +114,7 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
             } catch (e: Exception) {
                 Log.w("DayEditorDialog", "Gagal mengubah centang tanggal $date", e)
             }
+            HabitWidgetProvider.refresh(context)
         }
     }
 
@@ -159,6 +168,34 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
                             }
                         }
                     }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Hari istirahat (Streak Freeze)", style = MaterialTheme.typography.bodyMedium)
+                        val remaining = (StreakFreezeStore.MAX_PER_MONTH - usedFreeze).coerceAtLeast(0)
+                        Text(
+                            freezeMsg ?: "Sisa $remaining dari ${StreakFreezeStore.MAX_PER_MONTH} hari bulan ini",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = frozen,
+                        onCheckedChange = {
+                            if (StreakFreezeStore.toggle(context, date)) {
+                                frozen = StreakFreezeStore.isFrozen(context, date)
+                                freezeMsg = null
+                                HabitWidgetProvider.refresh(context)
+                            } else {
+                                freezeMsg = "Kuota bulan ini sudah habis"
+                            }
+                        }
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(

@@ -75,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mylittleprogress.DayCell
 import com.mylittleprogress.HabitViewModel
+import com.mylittleprogress.HabitArchiveStore
+import com.mylittleprogress.widget.HabitWidgetProvider
 import com.mylittleprogress.Period
 import com.mylittleprogress.ProgressState
 import com.mylittleprogress.data.ALL_DAYS
@@ -95,8 +97,17 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
-    val allToday by vm.todayHabits.collectAsStateWithLifecycle()
-    val allOther by vm.otherHabits.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { HabitArchiveStore.init(context) }
+    val archivedIds = HabitArchiveStore.archivedIds
+    val rawToday by vm.todayHabits.collectAsStateWithLifecycle()
+    val rawOther by vm.otherHabits.collectAsStateWithLifecycle()
+    val allToday = remember(rawToday, archivedIds) { rawToday.filter { it.id !in archivedIds } }
+    val allOther = remember(rawOther, archivedIds) { rawOther.filter { it.id !in archivedIds } }
+    val archivedHabits = remember(rawToday, rawOther, archivedIds) {
+        (rawToday + rawOther).filter { it.id in archivedIds }
+    }
+    var showArchive by remember { mutableStateOf(false) }
     val categoryList by vm.categoryList.collectAsStateWithLifecycle()
     val categoryColors by vm.categoryColors.collectAsStateWithLifecycle()
     val categoryError by vm.categoryError.collectAsStateWithLifecycle()
@@ -329,7 +340,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                 HabitRow(
                     habit = habit,
                     streak = streaks[habit.id] ?: 0,
-                    onToggle = { vm.setDone(habit.id, it) },
+                    onToggle = { vm.setDone(habit.id, it); HabitWidgetProvider.refresh(context) },
                     onAddAmount = { vm.addAmount(habit.id, it) },
                     onSetAmount = { vm.setAmount(habit.id, it) },
                     categoryTint = categoryColors[habit.category]?.let { categoryColor(it) },
@@ -355,7 +366,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     HabitRow(
                         habit = habit,
                         streak = streaks[habit.id] ?: 0,
-                        onToggle = { vm.setDone(habit.id, it) },
+                        onToggle = { vm.setDone(habit.id, it); HabitWidgetProvider.refresh(context) },
                         onAddAmount = { vm.addAmount(habit.id, it) },
                         onSetAmount = { vm.setAmount(habit.id, it) },
                         categoryTint = categoryColors[habit.category]?.let { categoryColor(it) },
@@ -366,6 +377,16 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         onDelete = { toDelete = habit },
                         modifier = rowModifier(habit.id, 1)
                     )
+                }
+            }
+            if (archivedHabits.isNotEmpty()) {
+                item {
+                    TextButton(
+                        onClick = { showArchive = true },
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        Text("Lihat arsip (${archivedHabits.size})")
+                    }
                 }
             }
         }
@@ -599,16 +620,60 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     toDelete?.let { habit ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Hapus kebiasaan?") },
-            text = { Text("'${habit.name}' dan riwayat centangnya akan dihapus.") },
+            title = { Text("Arsipkan atau hapus?") },
+            text = {
+                Text("Arsipkan '${habit.name}' untuk menjeda tanpa menghapus riwayat, atau hapus permanen.")
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    vm.deleteHabit(habit.id)
-                    toDelete = null
-                }) { Text("Hapus") }
+                Row {
+                    TextButton(onClick = {
+                        HabitArchiveStore.archive(context, habit.id)
+                        HabitWidgetProvider.refresh(context)
+                        toDelete = null
+                    }) { Text("Arsipkan") }
+                    TextButton(onClick = {
+                        vm.deleteHabit(habit.id)
+                        HabitWidgetProvider.refresh(context)
+                        toDelete = null
+                    }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { toDelete = null }) { Text("Batal") }
+            }
+        )
+    }
+
+    if (showArchive) {
+        AlertDialog(
+            onDismissRequest = { showArchive = false },
+            title = { Text("Kebiasaan diarsipkan") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (archivedHabits.isEmpty()) {
+                        Text(
+                            "Tidak ada kebiasaan yang diarsipkan.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        archivedHabits.forEach { h ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(h.name, modifier = Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    HabitArchiveStore.restore(context, h.id)
+                                    HabitWidgetProvider.refresh(context)
+                                }) { Text("Pulihkan") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showArchive = false }) { Text("Tutup") }
             }
         )
     }
