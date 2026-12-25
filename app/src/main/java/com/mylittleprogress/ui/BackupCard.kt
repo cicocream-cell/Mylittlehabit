@@ -30,6 +30,7 @@ import com.mylittleprogress.data.ALL_DAYS
 import com.mylittleprogress.data.AppDatabase
 import com.mylittleprogress.widget.HabitWidgetProvider
 import com.mylittleprogress.StreakFreezeStore
+import com.mylittleprogress.DailyReflectionStore
 import com.mylittleprogress.HabitArchiveStore
 import com.mylittleprogress.data.CategoryEntity
 import com.mylittleprogress.data.CompletionEntity
@@ -137,12 +138,7 @@ object BackupManager {
         val quotesJson = JSONArray()
         for (q in QuoteStore.load(app)) quotesJson.put(q)
 
-        val reflectionsJson = JSONObject()
-        val reflPrefs = app.getSharedPreferences("daily_reflections", Context.MODE_PRIVATE)
-        for (entry in reflPrefs.all.entries.sortedBy { it.key }) {
-            val value = entry.value
-            if (value is String) reflectionsJson.put(entry.key, value)
-        }
+        val reflectionsJson = DailyReflectionStore.toJson(app)
 
         val frozenJson = JSONArray()
         for (d in StreakFreezeStore.allDates(app).sorted()) frozenJson.put(d)
@@ -354,10 +350,7 @@ object BackupManager {
             QuoteStore.save(app, quotes)
             if (reviewsJson != null) ReviewStore.restore(app, reviewsJson)
             if (reflectionsJson != null) {
-                val reflEditor = app.getSharedPreferences("daily_reflections", Context.MODE_PRIVATE).edit()
-                reflEditor.clear()
-                for ((k, v) in reflections) reflEditor.putString(k, v)
-                reflEditor.apply()
+                DailyReflectionStore.replaceAll(app, reflections)
             }
             if (frozenDates != null) {
                 app.getSharedPreferences("streak_freeze", Context.MODE_PRIVATE)

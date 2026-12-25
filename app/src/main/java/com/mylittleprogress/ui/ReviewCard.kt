@@ -38,15 +38,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mylittleprogress.HabitStats
 import com.mylittleprogress.Period
 import com.mylittleprogress.ProgressState
 import com.mylittleprogress.data.AppDatabase
-import com.mylittleprogress.data.HabitDate
-import com.mylittleprogress.data.HabitInfo
 import org.json.JSONObject
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -91,47 +88,6 @@ private data class ReviewHistoryEntry(
     val rating: Int?,
     val notes: List<Pair<String, String>>
 )
-
-private fun scheduled(mask: Int, d: LocalDate) = mask and (1 shl (d.dayOfWeek.value - 1)) != 0
-
-// Persentase centang pada satu rentang; null bila tidak ada jadwal.
-private fun percentOf(
-    start: LocalDate, end: LocalDate, habits: List<HabitInfo>, done: Set<HabitDate>
-): Int? {
-    var due = 0
-    var checked = 0
-    for (h in habits) {
-        val created = Instant.ofEpochMilli(h.createdAt).atZone(ZoneId.systemDefault()).toLocalDate()
-        var d = if (created.isAfter(start)) created else start
-        while (!d.isAfter(end)) {
-            if (scheduled(h.daysMask, d)) {
-                due++
-                if (HabitDate(h.id, d.toString()) in done) checked++
-            }
-            d = d.plusDays(1)
-        }
-    }
-    return if (due == 0) null else checked * 100 / due
-}
-
-// Centang terjadwal berturut-turut paling panjang di dalam satu rentang.
-private fun longestStreak(
-    start: LocalDate, end: LocalDate, habits: List<HabitInfo>, done: Set<HabitDate>
-): Int {
-    var best = 0
-    for (h in habits) {
-        var run = 0
-        var d = start
-        while (!d.isAfter(end)) {
-            if (scheduled(h.daysMask, d)) {
-                run = if (HabitDate(h.id, d.toString()) in done) run + 1 else 0
-                if (run > best) best = run
-            }
-            d = d.plusDays(1)
-        }
-    }
-    return best
-}
 
 private fun parseReviewHistory(entries: Map<String, String>, currentKey: String): List<ReviewHistoryEntry> {
     val grouped = mutableMapOf<String, MutableMap<String, String>>()
@@ -196,10 +152,10 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
 
     val previousStart = if (week) start.minusWeeks(1) else start.minusMonths(1)
     val now = remember(start, end, today, habits, done) {
-        percentOf(start, if (end.isAfter(today)) today else end, habits, done)
+        HabitStats.rangePercent(start, if (end.isAfter(today)) today else end, habits, done)
     }
     val before = remember(previousStart, start, habits, done) {
-        percentOf(previousStart, start.minusDays(1), habits, done)
+        HabitStats.rangePercent(previousStart, start.minusDays(1), habits, done)
     }
     val unit = if (week) "minggu" else "bulan"
     val unitCap = if (week) "Minggu" else "Bulan"
@@ -290,7 +246,7 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
 
             if (!week) {
                 val streak = remember(start, end, habits, done) {
-                    longestStreak(start, end, habits, done)
+                    HabitStats.longestStreakInRange(start, end, habits, done)
                 }
                 Text(
                     "Streak terpanjang bulan ini: $streak hari",

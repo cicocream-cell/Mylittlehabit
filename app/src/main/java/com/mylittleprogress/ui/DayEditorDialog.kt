@@ -35,6 +35,7 @@ import androidx.room.withTransaction
 import com.mylittleprogress.data.AppDatabase
 import java.time.YearMonth
 import com.mylittleprogress.widget.HabitWidgetProvider
+import com.mylittleprogress.DailyReflectionStore
 import com.mylittleprogress.StreakFreezeStore
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Switch
@@ -48,32 +49,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Menyimpan catatan refleksi singkat per tanggal di SharedPreferences. */
-private object DailyReflection {
-    private const val PREFS = "daily_reflections"
-
-    fun load(context: Context, date: LocalDate): String =
-        context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(date.toString(), "") ?: ""
-
-    fun save(context: Context, date: LocalDate, text: String) {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val trimmed = text.trim()
-        prefs.edit().apply {
-            if (trimmed.isEmpty()) remove(date.toString())
-            else putString(date.toString(), trimmed)
-        }.apply()
-    }
-}
-
 @Composable
 fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
     val context = LocalContext.current
     val db = remember { AppDatabase.get(context) }
     val dao = remember { db.habitDao() }
     val scope = rememberCoroutineScope()
-    var reflection by remember(date) { mutableStateOf(DailyReflection.load(context, date)) }
+    var reflection by remember(date) { mutableStateOf(DailyReflectionStore.load(context, date)) }
     var frozen by remember(date) { mutableStateOf(StreakFreezeStore.isFrozen(context, date)) }
     var freezeMsg by remember(date) { mutableStateOf<String?>(null) }
     val usedFreeze = StreakFreezeStore.countInMonth(context, YearMonth.from(date))
@@ -119,7 +101,7 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
     }
 
     val saveAndClose = {
-        DailyReflection.save(context, date, reflection)
+        DailyReflectionStore.save(context, date, reflection)
         onClose()
     }
 

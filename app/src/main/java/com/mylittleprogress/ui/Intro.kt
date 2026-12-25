@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
  * dan cincin bingkai halus yang menyala saat animasi pembuka.
  */
 @Composable
-fun ProgressSproutLogo(
+fun AppBrandLogo(
     modifier: Modifier = Modifier,
     size: Dp = 112.dp,
     shimmerProgress: Float = -1f,
@@ -221,7 +221,7 @@ fun StartupSplash(onFinish: () -> Unit) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            ProgressSproutLogo(
+            AppBrandLogo(
                 size = 116.dp,
                 shimmerProgress = shimmerProgress.value,
                 ringProgress = ringProgress.value,
@@ -309,7 +309,7 @@ fun LockedIntro(onUnlock: () -> Unit) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            ProgressSproutLogo(
+            AppBrandLogo(
                 size = 104.dp,
                 ringProgress = appear,
                 modifier = Modifier.graphicsLayer {
