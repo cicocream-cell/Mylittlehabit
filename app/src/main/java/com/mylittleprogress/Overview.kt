@@ -38,7 +38,8 @@ object Overview {
         today: LocalDate,
         habits: List<HabitInfo>,
         completions: List<HabitDate>,
-        zone: ZoneId
+        zone: ZoneId,
+        frozenDates: Set<String> = emptySet()
     ): OverviewState {
         val createdOf: Map<Long, LocalDate> = habits.associate {
             it.id to Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate()
@@ -82,10 +83,11 @@ object Overview {
             var run = 0
             while (!d.isAfter(today)) {
                 if (scheduledOnDay(h.daysMask, d)) {
-                    if (d.toString() in set) {
+                    val key = d.toString()
+                    if (key in set) {
                         run++
                         if (run > best) best = run
-                    } else {
+                    } else if (key !in frozenDates) {
                         run = 0
                     }
                 }
@@ -111,7 +113,7 @@ object Overview {
                             count++
                             broken = false
                         }
-                    } else if (d != today) {
+                    } else if (d != today && d.toString() !in frozenDates) {
                         if (run >= 3) broken = true
                         run = 0
                     }

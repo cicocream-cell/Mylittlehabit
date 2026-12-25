@@ -1,5 +1,6 @@
 package com.mylittleprogress
 
+import android.util.Log
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -71,8 +72,10 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                 HabitReminderScheduler.scheduleAll(app)
                 // Pengingat harian juga dipasang ulang.
                 if (ReminderSettings.isEnabled(app)) ReminderScheduler.schedule(app)
-            } catch (_: Exception) {
-                // Boleh dilewati.
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("HabitViewModel", "Gagal memulihkan jadwal pengingat", e)
             }
         }
         // Ganti hari otomatis tepat setelah tengah malam, walau app tetap terbuka.
@@ -94,6 +97,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Log.e("HabitViewModel", "Operasi database gagal", e)
                 _error.value = "Gagal menyimpan. Coba lagi."
             }
         }
@@ -274,7 +278,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
 
     val overview: StateFlow<OverviewState?> =
         combine(today, dao.observeHabitInfos(), dao.observeAllCompletions()) { t, habits, completions ->
-            Overview.build(LocalDate.parse(t), habits, completions, ZoneId.systemDefault())
+            Overview.build(LocalDate.parse(t), habits, completions, ZoneId.systemDefault(), StreakFreezeStore.allDates(app))
         }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
