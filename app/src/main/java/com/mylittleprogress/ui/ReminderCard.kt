@@ -1,5 +1,6 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import android.Manifest
