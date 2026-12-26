@@ -3,6 +3,13 @@ name: Build APK rilis
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -21,8 +28,6 @@ jobs:
 
       - name: Pasang Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.9
 
       - name: Siapkan kunci rilis
         env:
@@ -35,8 +40,8 @@ jobs:
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
         run: |
-          
-          if keytool -list -keystore "$RUNNER_TEMP/rilis.p12" -storepass "$RELEASE_KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+          test -n "$RELEASE_KEYSTORE_PASSWORD" || { echo "Secret RELEASE_KEYSTORE_PASSWORD belum diisi"; exit 1; }
+          if keytool -list -keystore "$RUNNER_TEMP/rilis.p12" -storepass:env RELEASE_KEYSTORE_PASSWORD > /dev/null 2>&1; then
             echo "KUNCI DAN PASSWORD COCOK"
           else
             echo "KUNCI DAN PASSWORD TIDAK COCOK"
@@ -53,13 +58,25 @@ jobs:
         env:
           RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/rilis.p12
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-        run: gradle clean assembleRelease --stacktrace --no-build-cache
+        run: |
+          chmod +x gradlew
+          ./gradlew clean assembleRelease --stacktrace
 
-      - name: Unggah APK rilis
+      - name: Verifikasi tanda tangan APK & buat checksum SHA-256
+        run: |
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
+          sha256sum "$APK_PATH" > "$APK_PATH.sha256"
+          cat "$APK_PATH.sha256"
+
+      - name: Unggah APK rilis dan checksum
         uses: actions/upload-artifact@v4
         with:
           name: MyLittleProgress-rilis
-          path: app/build/outputs/apk/release/app-release.apk
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk.sha256
           if-no-files-found: error
 
       - name: Unggah peta nama (untuk membaca jejak error)
@@ -67,4 +84,9 @@ jobs:
         with:
           name: MyLittleProgress-mapping
           path: app/build/outputs/mapping/release/mapping.txt
-          if-no-files-found: warn
+          if-no-files-found: error
+
+      - name: Hapus kunci sementara
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rilis.p12"
+        
