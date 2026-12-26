@@ -53,7 +53,7 @@ jobs:
         env:
           RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/rilis.p12
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-        run: gradle clean assembleRelease --stacktrace
+        run: gradle assembleRelease --stacktrace
 
       - name: Unggah APK debug
         uses: actions/upload-artifact@v4
