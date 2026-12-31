@@ -6,22 +6,20 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -35,8 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mylittleprogress.HabitStats
 import com.mylittleprogress.Period
@@ -81,58 +83,36 @@ object ReviewStore {
     }
 }
 
-private data class ReviewHistoryEntry(
-    val periodKey: String,
+// Skor tetap 1..5 agar riwayat lama tetap cocok.
+private val moods = listOf("😞" to "Berat", "😕" to "Kurang", "😐" to "Cukup", "🙂" to "Baik", "🤩" to "Hebat")
+private val suggestions = listOf("Lebih konsisten", "Mulai lebih pagi", "Kurangi target", "Pertahankan ritme")
+
+private data class HistoryEntry(
     val isWeek: Boolean,
     val date: LocalDate,
     val rating: Int?,
-    val notes: List<Pair<String, String>>
+    val note: String
 )
 
-private fun parseReviewHistory(entries: Map<String, String>, currentKey: String): List<ReviewHistoryEntry> {
-    val grouped = mutableMapOf<String, MutableMap<String, String>>()
-    for ((rawKey, value) in entries) {
-        val sep = rawKey.indexOf('|')
-        if (sep <= 0) continue
-        val periodKey = rawKey.substring(0, sep)
-        val field = rawKey.substring(sep + 1)
-        if (periodKey == currentKey) continue
-        grouped.getOrPut(periodKey) { mutableMapOf() }[field] = value
-    }
+private fun parseHistory(entries: Map<String, String>, currentKey: String): List<HistoryEntry> =
+    entries.entries
+        .groupBy { it.key.substringBefore('|') }
+        .mapNotNull { (periodKey, rows) ->
+            val isWeek = periodKey.startsWith("W-")
+            if (periodKey == currentKey || (!isWeek && !periodKey.startsWith("M-"))) return@mapNotNull null
+            val date = runCatching { LocalDate.parse(periodKey.drop(2)) }.getOrNull() ?: return@mapNotNull null
+            val fields = rows.associate { it.key.substringAfter('|') to it.value }
+            val rating = fields["rating"]?.toIntOrNull()?.takeIf { it in 1..5 }
+            val note = listOfNotNull(fields["plan"], fields["good"], fields["change"]).joinToString(" · ")
+            if (rating == null && note.isBlank()) null else HistoryEntry(isWeek, date, rating, note)
+        }
+        .sortedByDescending { it.date }
 
-    val fieldLabels = mapOf(
-        "plan" to "Rencana berikutnya",
-        "good" to "Yang membaik",
-        "change" to "Yang mau diubah"
-    )
-
-    return grouped.mapNotNull { (periodKey, fields) ->
-        val isWeek = periodKey.startsWith("W-")
-        val isMonth = periodKey.startsWith("M-")
-        if (!isWeek && !isMonth) return@mapNotNull null
-        val date = runCatching { LocalDate.parse(periodKey.drop(2)) }.getOrNull() ?: return@mapNotNull null
-        val rating = fields["rating"]?.toIntOrNull()?.takeIf { it in 1..5 }
-        val notes = fields.entries
-            .filter { it.key != "rating" && it.value.isNotBlank() }
-            .map { (fieldLabels[it.key] ?: "Catatan") to it.value }
-        if (rating == null && notes.isEmpty()) return@mapNotNull null
-        ReviewHistoryEntry(
-            periodKey = periodKey,
-            isWeek = isWeek,
-            date = date,
-            rating = rating,
-            notes = notes
-        )
-    }.sortedByDescending { it.date }
-}
-
-private fun formatPeriodLabel(entry: ReviewHistoryEntry): String {
+private fun periodLabel(e: HistoryEntry): String {
     val locale = Locale("id", "ID")
-    return if (entry.isWeek) {
-        "Minggu ${entry.date.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale))}"
-    } else {
-        "Bulan ${entry.date.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale))}"
-    }
+    val pattern = if (e.isWeek) "d MMM yyyy" else "MMMM yyyy"
+    val prefix = if (e.isWeek) "Minggu " else ""
+    return prefix + e.date.format(DateTimeFormatter.ofPattern(pattern, locale))
 }
 
 @Composable
@@ -149,7 +129,6 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
     val end = s.cells.last().date
     val today = LocalDate.now()
     val done = remember(completions) { completions.toSet() }
-
     val previousStart = if (week) start.minusWeeks(1) else start.minusMonths(1)
     val now = remember(start, end, today, habits, done) {
         HabitStats.rangePercent(start, if (end.isAfter(today)) today else end, habits, done)
@@ -158,337 +137,192 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
         HabitStats.rangePercent(previousStart, start.minusDays(1), habits, done)
     }
     val unit = if (week) "minggu" else "bulan"
-    val unitCap = if (week) "Minggu" else "Bulan"
     val key = (if (week) "W-" else "M-") + start
+    val percent = now ?: s.percent
+    val best = s.habitStats
+        .filter { it.daysElapsed > 0 && it.days > 0 }
+        .maxByOrNull { it.days.toFloat() / it.daysElapsed }
 
     var rating by remember(key) {
         mutableStateOf(ReviewStore.get(context, "$key|rating").toIntOrNull()?.takeIf { it in 1..5 })
     }
-    var showHistory by remember(key) { mutableStateOf(false) }
-    val history = remember(key, showHistory) {
-        parseReviewHistory(ReviewStore.allEntries(context), currentKey = key)
+    // Catatan bulanan lama (good/change) digabung ke satu kolom.
+    var note by remember(key) {
+        mutableStateOf(
+            ReviewStore.get(context, "$key|plan").ifEmpty {
+                listOf("good", "change")
+                    .map { ReviewStore.get(context, "$key|$it") }
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+            }
+        )
     }
+    var showHistory by remember(key) { mutableStateOf(false) }
+    val history = remember(key, showHistory) { parseHistory(ReviewStore.allEntries(context), key) }
+
+    fun saveNote(value: String) {
+        note = value.take(300)
+        ReviewStore.put(context, "$key|plan", note)
+        ReviewStore.put(context, "$key|good", "")
+        ReviewStore.put(context, "$key|change", "")
+    }
+
+    val colors = MaterialTheme.colorScheme
+    val muted = colors.onSurfaceVariant
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surface)
     ) {
         Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .animateContentSize(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(20.dp).animateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            // Ringkasan: satu angka besar, satu bar, satu kalimat.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Evaluasi $unit ini", style = MaterialTheme.typography.labelLarge, color = muted)
                 Text(
-                    if (week) "Evaluasi mingguan" else "Evaluasi bulanan",
+                    "$percent%",
+                    style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
+                    color = colors.primary
                 )
-                if (now != null && before != null) {
-                    val diff = now - before
-                    val badgeBg = when {
-                        diff > 0 -> MaterialTheme.colorScheme.primaryContainer
-                        diff < 0 -> MaterialTheme.colorScheme.errorContainer
-                        else -> MaterialTheme.colorScheme.surfaceVariant
-                    }
-                    val badgeFg = when {
-                        diff > 0 -> MaterialTheme.colorScheme.onPrimaryContainer
-                        diff < 0 -> MaterialTheme.colorScheme.onErrorContainer
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    val badgeText = when {
-                        diff > 0 -> "+$diff poin"
-                        diff < 0 -> "$diff poin"
-                        else -> "Stabil"
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(badgeBg)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            badgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = badgeFg
-                        )
-                    }
-                }
-            }
-
-            if (now != null && before != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ComparisonBarRow(
-                        label = "$unitCap lalu",
-                        percent = before,
-                        isCurrent = false
-                    )
-                    ComparisonBarRow(
-                        label = "$unitCap ini",
-                        percent = now,
-                        isCurrent = true
-                    )
-                }
-            } else {
-                Text(
-                    "Belum ada data pembanding dari $unit sebelumnya.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                val progress by animateFloatAsState(
+                    targetValue = percent.coerceIn(0, 100) / 100f,
+                    animationSpec = tween(500),
+                    label = "reviewBar"
                 )
-            }
-
-            if (!week) {
-                val streak = remember(start, end, habits, done) {
-                    HabitStats.longestStreakInRange(start, end, habits, done)
-                }
-                Text(
-                    "Streak terpanjang bulan ini: $streak hari",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "Nilai $unit ini",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Box(
+                    Modifier.fillMaxWidth().height(10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.surfaceVariant)
                 ) {
-                    (1..5).forEach { score ->
-                        val selected = rating == score
+                    Box(
+                        Modifier.fillMaxWidth(progress).fillMaxHeight()
+                            .clip(RoundedCornerShape(50))
+                            .background(colors.primary)
+                    )
+                }
+                val comparison = when {
+                    now == null || before == null -> "Belum ada pembanding dari $unit lalu"
+                    now > before -> "▲ Naik ${now - before} poin dari $unit lalu"
+                    now < before -> "▼ Turun ${before - now} poin dari $unit lalu"
+                    else -> "Sama dengan $unit lalu"
+                }
+                Text(comparison, style = MaterialTheme.typography.bodySmall, color = muted)
+                best?.let {
+                    Text("⭐ Paling konsisten: ${it.name}", style = MaterialTheme.typography.bodyMedium)
+                }
+                if (!week) {
+                    val streak = remember(start, end, habits, done) {
+                        HabitStats.longestStreakInRange(start, end, habits, done)
+                    }
+                    Text("🔥 Streak terpanjang: $streak hari", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            // Nilai sekali ketuk.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Rasanya bagaimana?" + (rating?.let { " ${moods[it - 1].second}" } ?: ""),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    moods.forEachIndexed { i, (emoji, label) ->
+                        val score = i + 1
+                        val isSelected = rating == score
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                                )
-                                .border(
-                                    width = if (selected) 0.dp else 1.dp,
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                                    shape = RoundedCornerShape(10.dp)
-                                )
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (isSelected) colors.primaryContainer else colors.surfaceVariant)
                                 .clickable {
-                                    val next = if (selected) null else score
-                                    rating = next
-                                    ReviewStore.put(context, "$key|rating", next?.toString() ?: "")
+                                    rating = if (isSelected) null else score
+                                    ReviewStore.put(context, "$key|rating", rating?.toString() ?: "")
+                                }
+                                .semantics {
+                                    contentDescription = label
+                                    selected = isSelected
                                 },
                             contentAlignment = Alignment.Center
                         ) {
+                            Text(emoji, fontSize = if (isSelected) 26.sp else 20.sp)
+                        }
+                    }
+                }
+            }
+
+            // Satu fokus saja, bisa diisi lewat saran.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { saveNote(it) },
+                    label = { Text("Fokus $unit depan") },
+                    maxLines = 3,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (note.isEmpty()) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        suggestions.forEach { text ->
                             Text(
-                                "$score",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface
+                                text,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(colors.surfaceVariant)
+                                    .clickable { saveNote(text) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
                             )
                         }
                     }
                 }
             }
 
-            if (week) {
-                ReviewField("$key|plan", "Rencana untuk minggu berikutnya")
-            } else {
-                ReviewField("$key|good", "Apa yang membaik?")
-                ReviewField("$key|change", "Apa yang mau diubah?")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { showHistory = !showHistory }, enabled = history.isNotEmpty()) {
+                    Text(if (showHistory) "Tutup riwayat" else "Riwayat (${history.size})")
+                }
+                TextButton(onClick = {
+                    val text = buildString {
+                        appendLine("Progres $unit ini (${s.title}): $percent%")
+                        appendLine("${s.doneTotal} dari ${s.possibleTotal} centang selesai.")
+                        rating?.let { appendLine("Rasanya: ${moods[it - 1].first} ${moods[it - 1].second}") }
+                        best?.let { appendLine("Paling konsisten: ${it.name}") }
+                        if (note.isNotBlank()) appendLine("Fokus $unit depan: $note")
+                        append("— My Little Progress")
+                    }
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    context.startActivity(Intent.createChooser(send, "Bagikan ringkasan"))
+                }) { Text("Bagikan") }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (history.isNotEmpty()) {
-                    TextButton(onClick = { showHistory = !showHistory }) {
+            if (showHistory) {
+                history.take(8).forEach { e ->
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.surfaceVariant)
+                            .padding(12.dp)
+                    ) {
                         Text(
-                            if (showHistory) "Tutup riwayat"
-                            else "Riwayat evaluasi (${history.size})"
+                            periodLabel(e) + (e.rating?.let { "  ${moods[it - 1].first}" } ?: ""),
+                            style = MaterialTheme.typography.labelLarge
                         )
-                    }
-                } else {
-                    Spacer(Modifier.width(1.dp))
-                }
-
-                TextButton(
-                    onClick = {
-                        val activeStats = s.habitStats.filter { it.daysElapsed > 0 }
-                        val best = activeStats.maxByOrNull { it.days.toFloat() / it.daysElapsed }
-                        val text = buildString {
-                            appendLine("Progres $unit ini (${s.title}): ${s.percent}%")
-                            appendLine("${s.doneTotal} dari ${s.possibleTotal} centang selesai.")
-                            if (now != null && before != null) {
-                                val d = now - before
-                                when {
-                                    d > 0 -> appendLine("Naik $d poin dari $unit sebelumnya.")
-                                    d < 0 -> appendLine("Turun ${-d} poin dari $unit sebelumnya.")
-                                    else -> appendLine("Sama dengan $unit sebelumnya.")
-                                }
-                            }
-                            if (rating != null) {
-                                appendLine("Skor evaluasi: $rating/5")
-                            }
-                            if (best != null && best.days > 0) {
-                                appendLine("Paling konsisten: ${best.name} (${best.days}/${best.daysElapsed})")
-                            }
-                            append("— My Little Progress")
-                        }
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, text)
-                        }
-                        context.startActivity(Intent.createChooser(send, "Bagikan ringkasan"))
-                    }
-                ) {
-                    Text("Bagikan ringkasan")
-                }
-            }
-
-            if (showHistory && history.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    history.take(8).forEach { entry ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    formatPeriodLabel(entry),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                entry.rating?.let { r ->
-                                    Text(
-                                        "Skor $r/5",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                            entry.notes.forEach { (label, body) ->
-                                Text(
-                                    "$label: $body",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                        if (e.note.isNotBlank()) {
+                            Text(e.note, style = MaterialTheme.typography.bodySmall, color = muted)
                         }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ComparisonBarRow(
-    label: String,
-    percent: Int,
-    isCurrent: Boolean
-) {
-    val target = (percent.coerceIn(0, 100) / 100f)
-    val animated by animateFloatAsState(
-        targetValue = target,
-        animationSpec = tween(durationMillis = 500),
-        label = "reviewBar"
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (isCurrent) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal
-            )
-            Text(
-                "$percent%",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animated)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(
-                        if (isCurrent) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
-                    )
-            )
-        }
-    }
-}
-
-// Tersimpan otomatis saat diketik.
-@Composable
-private fun ReviewField(key: String, label: String) {
-    val context = LocalContext.current
-    var text by remember(key) { mutableStateOf(ReviewStore.get(context, key)) }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = {
-                text = it.take(300)
-                ReviewStore.put(context, key, text)
-            },
-            label = { Text(label) },
-            minLines = 2,
-            maxLines = 4,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                "Tersimpan otomatis",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-            )
-            Text(
-                "${text.length}/300",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-            )
         }
     }
 }
