@@ -83,8 +83,8 @@ private fun HeatmapCard(o: OverviewState) {
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.padding(16.dp).animateContentSize()) {
@@ -258,8 +258,8 @@ private fun AchievementsCard(items: List<Achievement>) {
     var expanded by remember { mutableStateOf(false) }
     val visible = if (expanded) items else items.take(6)
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.padding(16.dp).animateContentSize()) {
@@ -293,7 +293,7 @@ private fun AchievementsCard(items: List<Achievement>) {
 
     selected?.let { a ->
         val line = remember(a.title) { celebrationLine(context, a.title) }
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { selected = null },
             confirmButton = { TextButton(onClick = { selected = null }) { Text("Tutup") } },
             dismissButton = {

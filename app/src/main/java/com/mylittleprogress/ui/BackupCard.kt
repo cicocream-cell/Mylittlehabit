@@ -62,7 +62,8 @@ private data class RestoredHabit(
     val remindAt: Int,
     val targetValue: Int,
     val unit: String,
-    val category: String
+    val category: String,
+    val isQuit: Boolean
 )
 
 private data class RestoredCompletion(val oldHabitId: Long, val date: String)
@@ -98,6 +99,7 @@ object BackupManager {
             item.put("targetValue", habits[i].targetValue)
             item.put("unit", habits[i].unit)
             item.put("category", habits[i].category)
+            item.put("isQuit", habits[i].isQuit)
             val created = infoById[habits[i].id]?.createdAt ?: System.currentTimeMillis()
             item.put("createdAt", created)
             habitsJson.put(item)
@@ -150,7 +152,9 @@ object BackupManager {
 
         val root = JSONObject()
         root.put("app", APP_TAG)
-        root.put("version", 6)
+        root.put("version", 8)
+        root.put(GoalStore.GOALS, GoalStore.toJson(app, GoalStore.GOALS))
+        root.put(GoalStore.REWARDS, GoalStore.toJson(app, GoalStore.REWARDS))
         root.put("categories", categoriesJson)
         root.put("habits", habitsJson)
         root.put("completions", completionsJson)
@@ -208,7 +212,8 @@ object BackupManager {
                 restoredHabits.add(
                     RestoredHabit(
                         item.getLong("id"), name, item.getLong("createdAt"),
-                        mask, note, remindAt, targetValue, unit, category
+                        mask, note, remindAt, targetValue, unit, category,
+                        item.optBoolean("isQuit", false)
                     )
                 )
             }
@@ -296,6 +301,10 @@ object BackupManager {
             }
             val restoredPalette = if (root.has("themePalette")) root.optInt("themePalette", 0) else null
 
+            // Cadangan lama tidak punya daftar ini: data yang ada dibiarkan.
+            val goals = root.optJSONArray(GoalStore.GOALS)?.let { GoalStore.parse(it) }
+            val rewards = root.optJSONArray(GoalStore.REWARDS)?.let { GoalStore.parse(it) }
+
             // Mulai mengganti data. Satu transaksi: berhasil semua, atau tidak berubah sama sekali.
             val db = AppDatabase.get(app)
             val dao = db.habitDao()
@@ -313,7 +322,6 @@ object BackupManager {
                     dao.insertCategory(CategoryEntity(name = c.name, colorIndex = c.colorIndex, sortOrder = index))
                 }
 
-                val idMap = HashMap<Long, Long>()
                 for ((index, h) in restoredHabits.withIndex()) {
                     val newId = dao.insertHabit(
                         HabitEntity(
@@ -327,7 +335,8 @@ object BackupManager {
                             unit = h.unit,
                             category = restoredCategories
                                 .firstOrNull { it.name.equals(h.category, ignoreCase = true) }
-                                ?.name ?: ""
+                                ?.name ?: "",
+                            isQuit = h.isQuit
                         )
                     )
                     idMap[h.oldId] = newId
@@ -358,6 +367,9 @@ object BackupManager {
                     .putStringSet("frozen_dates", HashSet(frozenDates))
                     .apply()
             }
+            goals?.let { GoalStore.save(app, GoalStore.GOALS, it) }
+            rewards?.let { GoalStore.save(app, GoalStore.REWARDS, it) }
+
             if (oldArchivedIds != null) {
                 val mapped = oldArchivedIds.mapNotNull { idMap[it] }.toSet()
                 app.getSharedPreferences("habit_archive", Context.MODE_PRIVATE)
@@ -496,7 +508,7 @@ fun BackupCard(modifier: Modifier = Modifier) {
 
     val chosen = pendingRestore
     if (chosen != null) {
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { pendingRestore = null },
             title = { Text("Pulihkan data?") },
             text = {

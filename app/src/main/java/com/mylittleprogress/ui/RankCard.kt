@@ -92,8 +92,8 @@ fun RankCard(o: OverviewState) {
     var showList by remember { mutableStateOf(false) }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -147,7 +147,7 @@ fun RankCard(o: OverviewState) {
 
 @Composable
 private fun RankListDialog(current: RankInfo, onDismiss: () -> Unit) {
-    AlertDialog(
+    GlassAlert(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } },
         title = { Text("Daftar gelar") },

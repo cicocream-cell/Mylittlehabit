@@ -199,7 +199,7 @@ fun CategoryEditDialog(
     var color by remember { mutableIntStateOf(initialColor) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    GlassAlert(
         onDismissRequest = {
             onClearError()
             onDismiss()
@@ -247,7 +247,7 @@ fun CategoryEditDialog(
     )
 
     if (confirmDelete && onDelete != null) {
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Hapus kategori?") },
             text = {
@@ -281,8 +281,8 @@ fun CategoryCard(vm: HabitViewModel, modifier: Modifier = Modifier) {
     var editing by remember { mutableStateOf<CategoryWithCount?>(null) }
 
     Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.fillMaxWidth().flipIn(0),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -407,8 +407,8 @@ fun CategoryStatsCard(stats: List<HabitStat>, colors: Map<String, Int>) {
         }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(

@@ -179,7 +179,7 @@ fun TargetProgress(
 
     if (editing) {
         var text by remember { mutableStateOf(shown.toString()) }
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { editing = false },
             title = { Text(name) },
             text = {

@@ -2,6 +2,8 @@ package com.mylittleprogress.ui
 
 import android.content.Context
 import com.mylittleprogress.widget.HabitWidgetProvider
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Typography
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,7 +50,8 @@ enum class AppThemePalette(
     SAGE(0, "Hijau", Color(0xFF3F7D58), Color(0xFF7DBE96), Color(0xFF0E2A1A)),
     OCEAN(1, "Biru", Color(0xFF34678C), Color(0xFF7AB1D9), Color(0xFF0C2333)),
     TERRACOTTA(2, "Terakota", Color(0xFFA0563B), Color(0xFFE09A7F), Color(0xFF33180F)),
-    LAVENDER(3, "Ungu", Color(0xFF6A5A9E), Color(0xFFB3A6E0), Color(0xFF1F1838));
+    LAVENDER(3, "Ungu", Color(0xFF6A5A9E), Color(0xFFB3A6E0), Color(0xFF1F1838)),
+    FOKUS(4, "Fokus", Color(0xFF3D4FC4), Color(0xFFA9B4FF), Color(0xFF111A4D));
 
     companion object {
         fun fromId(id: Int): AppThemePalette = entries.firstOrNull { it.id == id } ?: SAGE
@@ -116,10 +119,18 @@ private fun darkSchemeFor(palette: AppThemePalette) = darkColorScheme(
     error = Color(0xFFE08A8A)
 )
 
+private val AppTypography = Typography().run {
+    copy(
+        titleLarge = titleLarge.copy(fontWeight = FontWeight.Bold),
+        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        bodySmall = bodySmall.copy(lineHeight = 18.sp)
+    )
+}
+
 private val AppShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp)
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp)
 )
 
 @Composable
@@ -131,8 +142,16 @@ fun MyLittleProgressTheme(
     LaunchedEffect(Unit) { ThemeStore.init(context) }
     val palette = AppThemePalette.fromId(ThemeStore.selectedId)
     MaterialTheme(
-        colorScheme = if (darkTheme) darkSchemeFor(palette) else lightSchemeFor(palette),
+        colorScheme = (if (darkTheme) darkSchemeFor(palette) else lightSchemeFor(palette)).let { c ->
+            val soft = androidx.compose.ui.graphics.lerp(c.surface, c.primary, 0.14f)
+            c.copy(
+                primaryContainer = soft, onPrimaryContainer = c.onSurface,
+                secondaryContainer = soft, onSecondaryContainer = c.onSurface,
+                tertiary = c.primary
+            )
+        },
         shapes = AppShapes,
+        typography = AppTypography,
         content = content
     )
 }
@@ -144,8 +163,8 @@ fun ThemePickerCard() {
     val current = AppThemePalette.fromId(ThemeStore.selectedId)
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.padding(16.dp)) {

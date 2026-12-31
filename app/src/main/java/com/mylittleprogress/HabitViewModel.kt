@@ -446,15 +446,17 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         targetValue: Int = 0,
         unit: String = "",
         category: String = "",
+        isQuit: Boolean = false,
         onAdded: () -> Unit
     ) {
         val name = raw.trim().take(40)
+        val target = if (isQuit) 0 else targetValue
         launchSafe {
             // Mutex mencegah ketukan ganda lolos dari pengecekan nama kembar.
             addMutex.withLock {
                 when {
                     name.isEmpty() -> _error.value = "Tulis nama kebiasaan dulu"
-                    !validTarget(targetValue) -> _error.value = targetError
+                    !validTarget(target) -> _error.value = targetError
                     dao.countByName(name) > 0 -> _error.value = "Kebiasaan ini sudah ada"
                     else -> {
                         val remind = cleanRemind(remindAt)
@@ -466,9 +468,10 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                                 note = cleanNote(note),
                                 remindAt = remind,
                                 sortOrder = dao.nextSortOrder(),
-                                targetValue = targetValue,
-                                unit = cleanUnit(unit, targetValue),
-                                category = categoryName
+                                targetValue = target,
+                                unit = cleanUnit(unit, target),
+                                category = categoryName,
+                                isQuit = isQuit
                             )
                         )
                         HabitReminderScheduler.schedule(getApplication<Application>(), newId, remind)
@@ -490,30 +493,32 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         targetValue: Int = 0,
         unit: String = "",
         category: String = "",
+        isQuit: Boolean = false,
         onDone: () -> Unit
     ) {
         val name = raw.trim().take(40)
+        val target = if (isQuit) 0 else targetValue
         launchSafe {
             addMutex.withLock {
                 when {
                     name.isEmpty() -> _editError.value = "Nama tidak boleh kosong"
-                    !validTarget(targetValue) -> _editError.value = targetError
+                    !validTarget(target) -> _editError.value = targetError
                     dao.countByNameExcept(name, habitId) > 0 -> _editError.value = "Kebiasaan ini sudah ada"
                     else -> {
                         val remind = cleanRemind(remindAt)
                         db.withTransaction {
                             dao.updateHabit(
                                 habitId, name, cleanNote(note), cleanMask(daysMask), remind,
-                                targetValue, cleanUnit(unit, targetValue), canonicalCategory(category)
+                                target, cleanUnit(unit, target), canonicalCategory(category), isQuit
                             )
                             // Target berubah: nilai hari ini dinilai ulang. Hari-hari lalu tidak diubah.
-                            if (targetValue > 0) {
+                            if (target > 0) {
                                 val date = today.value
                                 val logged = dao.amountOn(habitId, date)
                                 if (logged != null) {
-                                    dao.recordAmount(habitId, date, logged, targetValue)
+                                    dao.recordAmount(habitId, date, logged, target)
                                 } else if (dao.isDoneOn(habitId, date)) {
-                                    dao.recordAmount(habitId, date, targetValue, targetValue)
+                                    dao.recordAmount(habitId, date, target, target)
                                 }
                             }
                         }

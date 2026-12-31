@@ -72,8 +72,8 @@ fun ReminderCard(modifier: Modifier = Modifier) {
     ) { granted -> if (granted) turnOn() else denied = true }
 
     Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.fillMaxWidth().flipIn(0),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
@@ -193,7 +193,7 @@ fun ReminderCard(modifier: Modifier = Modifier) {
             initialMinute = minute,
             is24Hour = true
         )
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { showPicker = false },
             title = { Text("Jam pengingat") },
             text = { TimePicker(state = state) },

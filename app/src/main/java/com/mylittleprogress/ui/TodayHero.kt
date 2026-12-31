@@ -12,6 +12,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -27,7 +29,7 @@ import java.util.Locale
 
 /** Kartu utama tab Hari ini: tanggal dan kemajuan hari ini, dengan motif orbit. */
 @Composable
-internal fun TodayHero(done: Int, total: Int) {
+internal fun TodayHero(done: Int, total: Int, filterLabel: String, onFilter: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onPrimary
     val date = LocalDate.now()
         .format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("id", "ID")))
@@ -75,6 +77,10 @@ internal fun TodayHero(done: Int, total: Int) {
                     color = ink,
                     trackColor = ink.copy(alpha = 0.25f)
                 )
+                TextButton(
+                    onClick = onFilter,
+                    colors = ButtonDefaults.textButtonColors(contentColor = ink)
+                ) { Text(filterLabel) }
             }
         }
     }

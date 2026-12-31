@@ -1,5 +1,6 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.stateDescription
@@ -46,6 +47,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -97,30 +102,43 @@ internal val Track: Color
 internal val dayLabels = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun HabitScreen(vm: HabitViewModel) {
-    val pager = rememberPagerState(pageCount = { 3 })
+    val pager = rememberPagerState(pageCount = { 4 })
     val scope = rememberCoroutineScope()
     val overview by vm.overview.collectAsStateWithLifecycle()
     var openAchievementsTick by rememberSaveable { mutableIntStateOf(0) }
 
-    Scaffold(containerColor = Color.Transparent) { inner ->
+    val labels = listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), stringResource(R.string.tab_settings), "2027")
+    val icons = listOf("\u2705", "\uD83D\uDCCA", "\u2699\uFE0F", "\uD83C\uDFAF")
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                labels.forEachIndexed { i, label ->
+                    NavigationBarItem(
+                        selected = pager.currentPage == i,
+                        onClick = { scope.launch { pager.animateScrollToPage(i) } },
+                        icon = { Text(icons[i], modifier = Modifier.clearAndSetSemantics { }) },
+                        label = { Text(label, maxLines = 1, softWrap = false) }
+                    )
+                }
+            }
+        }
+    ) { inner ->
         Column(
             modifier = Modifier
                 .padding(inner)
+                .consumeWindowInsets(inner)
                 .imePadding()
                 .padding(horizontal = 20.dp)
         ) {
             Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     stringResource(R.string.app_name),
-                    modifier = Modifier.weight(1f),
                     maxLines = 1,
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = FontFamily.Serif,
@@ -136,29 +154,28 @@ fun HabitScreen(vm: HabitViewModel) {
             }
             Spacer(Modifier.height(8.dp))
 
-            TabRow(
-                selectedTabIndex = pager.currentPage,
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.primary
-            ) {
-                listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), stringResource(R.string.tab_settings)).forEachIndexed { i, label ->
-                    Tab(
-                        selected = pager.currentPage == i,
-                        onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                        text = { Text(label) }
-                    )
-                }
-            }
-
             HorizontalPager(
                 state = pager,
                 modifier = Modifier.weight(1f),
                 pageSpacing = 20.dp
             ) { page ->
+                val reduce = rememberReduceMotion()
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        if (reduce) return@graphicsLayer
+                        val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                        transformOrigin = TransformOrigin(if (off > 0f) 1f else 0f, 0.5f)
+                        rotationY = -35f * off
+                        alpha = 1f - 0.4f * kotlin.math.abs(off)
+                        cameraDistance = 16f * density
+                    }
+                ) {
                 when (page) {
                     0 -> TodayTab(vm, Modifier.fillMaxSize())
                     1 -> ProgressPage(vm, Modifier.fillMaxSize(), openAchievementsTick)
-                    else -> SettingsTab(vm, Modifier.fillMaxSize())
+                    2 -> SettingsTab(vm, Modifier.fillMaxSize())
+                    else -> GoalsTab(Modifier.fillMaxSize())
+                }
                 }
             }
         }

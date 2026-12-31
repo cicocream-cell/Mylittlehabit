@@ -83,9 +83,9 @@ fun MotivationCard(
     ) {
         Card(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth().flipIn(0)
                 .clickable { editing = true },
-            shape = RoundedCornerShape(14.dp),
+            shape = MaterialTheme.shapes.medium,
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer
             )
@@ -114,18 +114,24 @@ fun MotivationCard(
                     text = text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    maxLines = 3,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        NoteCard()
+        var showNote by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        androidx.compose.material3.TextButton(onClick = { showNote = !showNote }) {
+            Text(if (showNote) "Tutup catatan \u25B4" else "Catatan hari ini \u25BE")
+        }
+        androidx.compose.animation.AnimatedVisibility(visible = showNote) {
+            NoteCard()
+        }
     }
 
     if (editing) {
         var draft by remember { mutableStateOf(mine.joinToString(System.lineSeparator())) }
 
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { editing = false },
             title = { Text("Kutipanku") },
             text = {

@@ -109,8 +109,8 @@ import kotlinx.coroutines.launch
 // Tab Minggu dan Bulan
 
 private enum class ProgressSection(val title: String, val subtitle: String) {
-    ANALYSIS("Analisis & Grafik", "Insight, perbandingan kebiasaan, dan kategori"),
-    ACHIEVEMENTS("Gelar & Riwayat", "Peringkat, lencana pencapaian, dan heatmap 16 minggu")
+    ANALYSIS("Analisis lengkap", "Penjelasan mudah, satu saran, dan ulasan"),
+    ACHIEVEMENTS("Gelar & lencana", "Peringkat, lencana, dan riwayat 16 minggu")
 }
 
 @Composable
@@ -171,8 +171,8 @@ internal fun ProgressTab(
                 SummaryCard(s)
 
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().flipIn(0),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(Modifier.padding(16.dp)) {
@@ -185,7 +185,7 @@ internal fun ProgressTab(
                             )
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                "Ketuk hari untuk mengubah centang atau catatan refleksi.",
+                                "Ketuk hari untuk mengubah centang atau menulis catatan.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -202,6 +202,8 @@ internal fun ProgressTab(
                     }
                 }
 
+                if (s.possibleTotal > 0) HabitStatsCard(s)
+
                 ProgressMenuCard(onOpen = { activeSection = it })
             } else {
                 TextButton(onClick = { activeSection = null }) {
@@ -215,11 +217,7 @@ internal fun ProgressTab(
                 )
                 when (section) {
                     ProgressSection.ANALYSIS -> {
-                        InsightCard(s)
-                        WeeklyTrendCard()
-                        DayOfWeekPatternCard()
-                        HabitStatsCard(s)
-                        CategoryStatsCard(s.habitStats, categoryColors)
+                        SimpleAnalysis(s)
                         ReviewCard(s)
                     }
                     ProgressSection.ACHIEVEMENTS -> {
@@ -248,8 +246,8 @@ private fun SummaryCard(s: ProgressState) {
     val primaryColor = MaterialTheme.colorScheme.primary
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         if (s.possibleTotal == 0) {
@@ -304,10 +302,10 @@ private fun SummaryCard(s: ProgressState) {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val mood = when {
-                        s.percent >= 80 -> "Konsistensi luar biasa"
-                        s.percent >= 50 -> "Ritme berjalan baik"
-                        s.percent > 0 -> "Awal yang bagus"
-                        else -> "Siap dimulai hari ini"
+                        s.percent >= 80 -> "Hampir semua beres"
+                        s.percent >= 50 -> "Sudah lebih dari separuh"
+                        s.percent > 0 -> "Sudah mulai, lanjutkan"
+                        else -> "Belum ada yang dicentang"
                     }
                     Text(
                         mood,
@@ -316,7 +314,7 @@ private fun SummaryCard(s: ProgressState) {
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        "${s.doneTotal} dari ${s.possibleTotal} centang selesai",
+                        "${s.doneTotal} dari ${s.possibleTotal} tugas selesai",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -332,8 +330,8 @@ private fun ProgressMenuCard(onOpen: (ProgressSection) -> Unit) {
     val fg = MaterialTheme.colorScheme.onPrimary
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -712,8 +710,8 @@ private fun HabitStatsCard(s: ProgressState) {
     val total = s.habitStats.size
     val shown = if (expanded) s.habitStats else s.habitStats.take(limit)
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
@@ -797,8 +795,8 @@ private fun InsightCard(s: ProgressState) {
     if (bestHabit == null && bestDay == null) return
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(

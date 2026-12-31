@@ -1,5 +1,11 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.Alignment
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -32,6 +38,8 @@ fun AppBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(top, bottom)))
     ) {
+        if (!rememberReduceMotion()) SlowGlow()
+        Orbit3D()
         content()
     }
 }
@@ -64,5 +72,34 @@ fun SlowGlow(modifier: Modifier = Modifier) {
                 radius = size.width * 0.75f
             )
         )
+    }
+}
+
+/** Cincin miring yang berputar pelan seperti giroskop. */
+@Composable
+private fun Orbit3D() {
+    if (rememberReduceMotion()) return
+    val color = MaterialTheme.colorScheme.primary
+    val angle = rememberInfiniteTransition(label = "orbit").animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing)),
+        label = "orbitAngle"
+    )
+    Box(Modifier.fillMaxSize()) {
+        listOf(0f, 60f, 120f).forEach { start ->
+            Canvas(
+                Modifier.align(Alignment.TopEnd).offset(x = 70.dp, y = 40.dp).size(240.dp)
+                    .graphicsLayer {
+                        rotationX = 65f
+                        rotationY = start
+                        rotationZ = angle.value + start
+                        cameraDistance = 14f * density
+                    }
+            ) {
+                drawCircle(color.copy(alpha = 0.14f), style = Stroke(3.dp.toPx()))
+                drawCircle(color.copy(alpha = 0.35f), 6.dp.toPx(), Offset(size.width / 2f, 0f))
+            }
+        }
     }
 }

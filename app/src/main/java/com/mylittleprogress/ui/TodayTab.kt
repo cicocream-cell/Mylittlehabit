@@ -1,5 +1,6 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,6 +54,18 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -155,9 +168,12 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     var addTarget by rememberSaveable { mutableIntStateOf(0) }
     var addUnit by rememberSaveable { mutableStateOf("") }
     var addCategory by rememberSaveable { mutableStateOf("") }
+    var addQuit by rememberSaveable { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<HabitWithToday?>(null) }
     var toEdit by remember { mutableStateOf<HabitWithToday?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var showQuit by rememberSaveable { mutableStateOf(true) }
+    var showOther by rememberSaveable { mutableStateOf(false) }
 
     val closeAdd = {
         adding = false
@@ -168,6 +184,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         addTarget = 0
         addUnit = ""
         addCategory = ""
+        addQuit = false
         vm.clearError()
     }
     val submit = {
@@ -178,23 +195,38 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             remindAt = addRemind,
             targetValue = addTarget,
             unit = addUnit,
-            category = addCategory
+            category = addCategory,
+            isQuit = addQuit
         ) { closeAdd() }
     }
 
     val listState = rememberLazyListState()
     val reorder = remember(listState) { ReorderState(listState) }
     val haptic = LocalHapticFeedback.current
-    val latestToday by rememberUpdatedState(habits)
+    // Kebiasaan yang dibangun dan yang ingin dihentikan tampil di bagian terpisah (0 dan 2).
+    val buildHabits = remember(habits) { habits.filter { !it.isQuit } }
+    val quitHabits = remember(habits) { habits.filter { it.isQuit } }
+    val latestQuit by rememberUpdatedState(quitHabits)
+    val groups = remember(buildHabits, categoryList) {
+        val order = categoryList.map { it.name }
+        buildHabits.groupBy { it.category }.toList()
+            .sortedBy { (name, _) -> order.indexOf(name).let { if (it < 0) Int.MAX_VALUE else it } }
+    }
+    val latestGroups by rememberUpdatedState(groups)
+    var collapsed by rememberSaveable { mutableStateOf(listOf<String>()) }
     val latestOther by rememberUpdatedState(otherHabits)
-    val shownToday = reorder.displayed(0, habits)
+    val shownQuit = reorder.displayed(2, quitHabits)
     val shownOther = reorder.displayed(1, otherHabits)
 
     // Urutan sementara dilepas setelah urutan baru muncul dari database (atau setelah jeda singkat).
     LaunchedEffect(reorder.order, reorder.draggingId, habits, otherHabits) {
         val o = reorder.order ?: return@LaunchedEffect
         if (reorder.draggingId != null) return@LaunchedEffect
-        val dbIds = (if (reorder.section == 0) habits else otherHabits).map { it.id }
+        val dbIds = when (reorder.section) {
+            1 -> otherHabits
+            2 -> quitHabits
+            else -> groups.getOrNull(reorder.section - 10)?.second.orEmpty()
+        }.map { it.id }
         if (dbIds == o) {
             reorder.clear()
         } else {
@@ -212,11 +244,14 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val shown = if (sec == 0) {
-                            reorder.displayed(0, latestToday)
-                        } else {
-                            reorder.displayed(1, latestOther)
-                        }
+                        val shown = reorder.displayed(
+                            sec,
+                            when (sec) {
+                                1 -> latestOther
+                                2 -> latestQuit
+                                else -> latestGroups.getOrNull(sec - 10)?.second.orEmpty()
+                            }
+                        )
                         reorder.start(id, sec, shown.map { it.id })
                     },
                     onDrag = { change, amount ->
@@ -226,7 +261,14 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     onDragEnd = {
                         val ids = reorder.end()
                         if (ids != null) {
-                            vm.reorderSection(ids, if (sec == 0) latestToday else latestOther)
+                            vm.reorderSection(
+                                ids,
+                                when (sec) {
+                                1 -> latestOther
+                                2 -> latestQuit
+                                else -> latestGroups.getOrNull(sec - 10)?.second.orEmpty()
+                            }
+                            )
                         }
                     },
                     onDragCancel = { reorder.cancel() }
@@ -248,7 +290,13 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                TodayHero(done = allToday.count { it.doneToday }, total = allToday.size)
+                val visible = showFilters || hasActiveFilter
+                TodayHero(
+                    done = allToday.count { it.doneToday },
+                    total = allToday.size,
+                    filterLabel = if (visible) "Tutup filter" else "Cari & filter",
+                    onFilter = { showFilters = !visible }
+                )
             }
             item {
                 MotivationCard(
@@ -256,25 +304,6 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     total = allToday.size,
                     modifier = Modifier
                 )
-            }
-            if (allToday.isNotEmpty() || allOther.isNotEmpty()) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            "Kebiasaanmu",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        val filtersVisible = showFilters || hasActiveFilter
-                        TextButton(onClick = { showFilters = !filtersVisible }) {
-                            Text(if (filtersVisible) "Tutup filter" else "Cari & filter")
-                        }
-                    }
-                }
             }
             if ((showFilters || hasActiveFilter) && (allToday.isNotEmpty() || allOther.isNotEmpty())) {
                 item {
@@ -338,33 +367,74 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     )
                 }
             }
-            items(shownToday, key = { it.id }) { habit ->
-                HabitRow(
-                    habit = habit,
-                    streak = streaks[habit.id] ?: 0,
-                    onToggle = { vm.setDone(habit.id, it); HabitWidgetProvider.refresh(context) },
-                    onAddAmount = { vm.addAmount(habit.id, it) },
-                    onSetAmount = { vm.setAmount(habit.id, it) },
-                    categoryTint = categoryColors[habit.category]?.let { categoryColor(it) },
-                    onEdit = {
-                        vm.clearEditError()
-                        toEdit = habit
-                    },
-                    onDelete = { toDelete = habit },
-                    modifier = rowModifier(habit.id, 0)
-                )
+            groups.forEachIndexed { index, (name, list) ->
+                item(key = "kategori:$name") {
+                    CategoryHeader(
+                        name = name,
+                        done = list.count { it.doneToday },
+                        total = list.size,
+                        open = name !in collapsed,
+                        onClick = { collapsed = if (name in collapsed) collapsed - name else collapsed + name }
+                    )
+                }
+                items(
+                        if (name in collapsed && !hasActiveFilter) emptyList() else reorder.displayed(10 + index, list),
+                        key = { it.id }
+                    ) { habit ->
+                    HabitRow(
+                        habit = habit,
+                        streak = streaks[habit.id] ?: 0,
+                        onToggle = { vm.setDone(habit.id, it); HabitWidgetProvider.refresh(context) },
+                        onAddAmount = { vm.addAmount(habit.id, it) },
+                        onSetAmount = { vm.setAmount(habit.id, it) },
+                        categoryTint = categoryColors[habit.category]?.let { categoryColor(it) },
+                        onEdit = {
+                            vm.clearEditError()
+                            toEdit = habit
+                        },
+                        onDelete = { toDelete = habit },
+                        modifier = rowModifier(habit.id, 10 + index)
+                    )
+                }
+            }
+            if (quitHabits.isNotEmpty()) {
+                item {
+                    TextButton(onClick = { showQuit = !showQuit }) {
+                        Text(
+                            "Ingin dihentikan (${quitHabits.size}) " + if (showQuit) "\u25B4" else "\u25BE",
+                            color = MaterialTheme.colorScheme.tertiary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                items(if (showQuit) shownQuit else emptyList(), key = { it.id }) { habit ->
+                    HabitRow(
+                        habit = habit,
+                        streak = streaks[habit.id] ?: 0,
+                        onToggle = { vm.setDone(habit.id, it); HabitWidgetProvider.refresh(context) },
+                        onAddAmount = { vm.addAmount(habit.id, it) },
+                        onSetAmount = { vm.setAmount(habit.id, it) },
+                        categoryTint = categoryColors[habit.category]?.let { categoryColor(it) },
+                        onEdit = {
+                            vm.clearEditError()
+                            toEdit = habit
+                        },
+                        onDelete = { toDelete = habit },
+                        modifier = rowModifier(habit.id, 2)
+                    )
+                }
             }
             if (otherHabits.isNotEmpty()) {
                 item {
-                    Text(
-                        "Bukan jadwal hari ini",
-                        modifier = Modifier.padding(top = 16.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    TextButton(onClick = { showOther = !showOther }) {
+                        Text(
+                            "Bukan jadwal hari ini (${otherHabits.size}) " + if (showOther) "\u25B4" else "\u25BE",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
-                items(shownOther, key = { it.id }) { habit ->
+                items(if (showOther || hasActiveFilter) shownOther else emptyList(), key = { it.id }) { habit ->
                     HabitRow(
                         habit = habit,
                         streak = streaks[habit.id] ?: 0,
@@ -398,19 +468,19 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(bottom = 16.dp)
+                .floating()
         ) { Text("+ Tambah") }
     }
 
     if (adding) {
         var creatingForAdd by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { closeAdd() },
-            title = { Text("Kebiasaan baru") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+        GlassDialog(
+            title = "Kebiasaan baru",
+            onDismiss = { closeAdd() },
+            onSave = { submit() },
+            saveLabel = "Tambah"
+        ) {
+            BentoTile(Modifier.flipIn(1)) {
                     OutlinedTextField(
                         value = text,
                         onValueChange = {
@@ -427,19 +497,39 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             imeAction = ImeAction.Next
                         )
                     )
+            }
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min).flipIn(2),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                BentoTile(Modifier.width(124.dp).fillMaxHeight()) {
+                    Text("Jenis", style = MaterialTheme.typography.labelLarge)
+                    FilterChip(selected = !addQuit, onClick = { addQuit = false }, label = { Text("Bangun") })
+                    FilterChip(selected = addQuit, onClick = { addQuit = true }, label = { Text("Hentikan") })
+                }
+                Row(Modifier.weight(1f)) {
+                    BentoTile {
+                        Row {
                     OutlinedTextField(
                         value = noteText,
                         onValueChange = { noteText = it.take(200) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Catatan (opsional)") },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Catatan") },
                         minLines = 2,
                         maxLines = 4,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences
                         )
                     )
-                    Text("Hari", style = MaterialTheme.typography.labelLarge)
-                    DayPicker(mask = addMask, onChange = { addMask = it })
+                        }
+                    }
+                }
+            }
+            BentoTile(Modifier.flipIn(3)) {
+                Text("Hari", style = MaterialTheme.typography.labelLarge)
+                DayPicker(mask = addMask, onChange = { addMask = it })
+            }
+            BentoTile(Modifier.flipIn(4)) {
                     CategoryPicker(
                         selected = addCategory,
                         categories = categoryList,
@@ -449,7 +539,9 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             creatingForAdd = true
                         }
                     )
-                    TargetField(
+            }
+            if (!addQuit) BentoTile {
+                TargetField(
                         key = "add",
                         target = addTarget,
                         unit = addUnit,
@@ -459,12 +551,11 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             vm.clearError()
                         }
                     )
-                    ReminderTimeField(minutes = addRemind, onChange = { addRemind = it })
-                }
-            },
-            confirmButton = { TextButton(onClick = { submit() }) { Text("Tambah") } },
-            dismissButton = { TextButton(onClick = { closeAdd() }) { Text("Batal") } }
-        )
+            }
+            BentoTile {
+                ReminderTimeField(minutes = addRemind, onChange = { addRemind = it })
+            }
+        }
         if (creatingForAdd) {
             CategoryEditDialog(
                 title = "Kategori baru",
@@ -518,26 +609,26 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         var newTarget by remember(habit.id) { mutableIntStateOf(habit.targetValue) }
         var newUnit by remember(habit.id) { mutableStateOf(habit.unit) }
         var newCategory by remember(habit.id) { mutableStateOf(habit.category) }
+        var newQuit by remember(habit.id) { mutableStateOf(habit.isQuit) }
         var creatingForEdit by remember(habit.id) { mutableStateOf(false) }
         val editError by vm.editError.collectAsStateWithLifecycle()
         val save = {
             vm.editHabit(
                 habit.id, newName, newNote, newMask, newRemind,
-                targetValue = newTarget, unit = newUnit, category = newCategory
+                targetValue = newTarget, unit = newUnit, category = newCategory,
+                isQuit = newQuit
             ) { toEdit = null }
         }
 
-        AlertDialog(
-            onDismissRequest = {
+        GlassDialog(
+            title = "Ubah kebiasaan",
+            onDismiss = {
                 toEdit = null
                 vm.clearEditError()
             },
-            title = { Text("Ubah kebiasaan") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+            onSave = { save() }
+        ) {
+            BentoTile {
                     OutlinedTextField(
                         value = newName,
                         onValueChange = {
@@ -554,19 +645,39 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             imeAction = ImeAction.Next
                         )
                     )
+            }
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                BentoTile(Modifier.width(124.dp).fillMaxHeight()) {
+                    Text("Jenis", style = MaterialTheme.typography.labelLarge)
+                    FilterChip(selected = !newQuit, onClick = { newQuit = false }, label = { Text("Bangun") })
+                    FilterChip(selected = newQuit, onClick = { newQuit = true }, label = { Text("Hentikan") })
+                }
+                Row(Modifier.weight(1f)) {
+                    BentoTile {
+                        Row {
                     OutlinedTextField(
                         value = newNote,
                         onValueChange = { newNote = it.take(200) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Catatan (opsional)") },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Catatan") },
                         minLines = 2,
                         maxLines = 4,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences
                         )
                     )
-                    Text("Hari", style = MaterialTheme.typography.labelLarge)
-                    DayPicker(mask = newMask, onChange = { newMask = it })
+                        }
+                    }
+                }
+            }
+            BentoTile {
+                Text("Hari", style = MaterialTheme.typography.labelLarge)
+                DayPicker(mask = newMask, onChange = { newMask = it })
+            }
+            BentoTile {
                     CategoryPicker(
                         selected = newCategory,
                         categories = categoryList,
@@ -576,29 +687,23 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             creatingForEdit = true
                         }
                     )
-                    TargetField(
+            }
+            if (!newQuit) BentoTile {
+                TargetField(
                         key = habit.id,
-                        target = habit.targetValue,
-                        unit = habit.unit,
+                        target = newTarget,
+                        unit = newUnit,
                         onChange = { t, u ->
                             newTarget = t
                             newUnit = u
                             vm.clearEditError()
                         }
                     )
-                    ReminderTimeField(minutes = newRemind, onChange = { newRemind = it })
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { save() }) { Text("Simpan") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    toEdit = null
-                    vm.clearEditError()
-                }) { Text("Batal") }
             }
-        )
+            BentoTile {
+                ReminderTimeField(minutes = newRemind, onChange = { newRemind = it })
+            }
+        }
         if (creatingForEdit) {
             CategoryEditDialog(
                 title = "Kategori baru",
@@ -620,7 +725,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     }
 
     toDelete?.let { habit ->
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { toDelete = null },
             title = { Text("Arsipkan atau hapus?") },
             text = {
@@ -647,7 +752,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     }
 
     if (showArchive) {
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { showArchive = false },
             title = { Text("Kebiasaan diarsipkan") },
             text = {
@@ -693,13 +798,44 @@ private fun HabitRow(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Pantulan hanya saat baru dicentang, bukan saat daftar pertama kali tampil.
+    val pop = remember { Animatable(1f) }
+    var wasDone by remember { mutableStateOf(habit.doneToday) }
+    LaunchedEffect(habit.doneToday) {
+        if (habit.doneToday && !wasDone) {
+            pop.snapTo(0.93f)
+            pop.animateTo(1f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMediumLow))
+        } else {
+            pop.snapTo(1f)
+        }
+        wasDone = habit.doneToday
+    }
+    val cardColor by animateColorAsState(
+        targetValue = if (habit.doneToday) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                .compositeOver(MaterialTheme.colorScheme.surface)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        animationSpec = tween(400),
+        label = "cardColor"
+    )
+    val accent = categoryTint ?: MaterialTheme.colorScheme.primary
+
     Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        modifier = modifier.fillMaxWidth().flipIn(0)
+            .graphicsLayer {
+                scaleX = pop.value
+                scaleY = pop.value
+            }
+            .animateContentSize(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = cardColor)
     ) {
         Row(
-            modifier = Modifier.padding(start = 6.dp, end = 6.dp),
+            modifier = Modifier
+                .drawBehind { drawRect(accent, size = Size(5.dp.toPx(), size.height)) }
+                .padding(start = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CheckDot(
@@ -708,55 +844,42 @@ private fun HabitRow(
                 modifier = Modifier.padding(2.dp),
                 label = habit.name
             )
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f)
+                    .clickable(onClickLabel = "Ubah") { onEdit() }
+                    .padding(start = 4.dp, top = 10.dp, bottom = 10.dp)
+            ) {
                 Text(
                     habit.name,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
                     textDecoration = if (habit.doneToday) TextDecoration.LineThrough else TextDecoration.None,
                     color = if (habit.doneToday) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.onSurface
                 )
-                if (habit.category.isNotBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (categoryTint != null) {
-                            CategoryDot(categoryTint, size = 8.dp)
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Text(
-                            habit.category,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                if (streak >= 2) {
+                val info = listOfNotNull(
+                    if (streak >= 2) "\uD83D\uDD25 $streak hari" else null,
+                    daysLabel(habit.daysMask),
+                    if (habit.remindAt >= 0) "\u23F0 ${formatMinutes(habit.remindAt)}" else null
+                )
+                if (info.isNotEmpty()) {
                     Text(
-                        "Streak $streak hari",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                daysLabel(habit.daysMask)?.let { label ->
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (habit.remindAt >= 0) {
-                    Text(
-                        "Ingatkan ${formatMinutes(habit.remindAt)}",
+                        info.joinToString(" \u00B7 "),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (habit.note.isNotBlank()) {
                     Text(
-                        habit.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        "\uD83D\uDCDD " + habit.note.trim(),
+                        modifier = Modifier.padding(top = 4.dp),
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (habit.targetValue > 0) {
@@ -855,4 +978,80 @@ private fun DayToggle(index: Int, mask: Int, onChange: (Int) -> Unit, modifier: 
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+@Composable
+private fun QuitPicker(isQuit: Boolean, onChange: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !isQuit, onClick = { onChange(false) }, label = { Text("Bangun") })
+        FilterChip(selected = isQuit, onClick = { onChange(true) }, label = { Text("Hentikan") })
+    }
+}
+
+private fun categoryEmoji(name: String): String {
+    val n = name.lowercase()
+    return when {
+        "ibadah" in n || "ngaji" in n -> "\uD83D\uDD4C"
+        "sehat" in n || "olahraga" in n -> "\uD83D\uDCAA"
+        "belajar" in n || "baca" in n -> "\uD83D\uDCDA"
+        "kerja" in n || "bisnis" in n -> "\uD83D\uDCBC"
+        "uang" in n -> "\uD83D\uDCB0"
+        else -> "\uD83C\uDFAF"
+    }
+}
+
+@Composable
+private fun CategoryHeader(name: String, done: Int, total: Int, open: Boolean, onClick: () -> Unit) {
+    val progress by animateFloatAsState(
+        targetValue = if (total > 0) done.toFloat() / total else 0f,
+        animationSpec = tween(600),
+        label = "categoryProgress"
+    )
+    val turn by animateFloatAsState(if (open) 0f else 180f, label = "categoryArrow")
+    Column(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(top = 10.dp, bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                categoryEmoji(name) + "  " + name.ifBlank { "Tanpa kategori" },
+                modifier = Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (total > 0 && done == total) "\u2728 $done/$total " else "$done/$total ",
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "\u25B4",
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.graphicsLayer { rotationZ = turn }
+            )
+        }
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.fillMaxWidth().height(4.dp),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+        )
+    }
+}
+
+@Composable
+private fun ProductivityBanner(done: Int, total: Int, filterLabel: String, onFilter: () -> Unit) {
+    val hour = java.time.LocalTime.now().hour
+    val greeting = when {
+        hour < 11 -> "Selamat pagi \u2600\uFE0F"
+        hour < 15 -> "Selamat siang \uD83C\uDF24\uFE0F"
+        hour < 18 -> "Selamat sore \uD83C\uDF07"
+        else -> "Selamat malam \uD83C\uDF19"
+    }
+    MenuHeader(
+        title = greeting,
+        subtitle = if (total == 0) "Belum ada jadwal hari ini" else "$done dari $total selesai",
+        progress = if (total == 0) 0f else done.toFloat() / total,
+        action = { TextButton(onClick = onFilter) { Text(filterLabel) } }
+    )
 }

@@ -109,7 +109,7 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
         DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.forLanguageTag("id-ID"))
     )
 
-    AlertDialog(
+    GlassAlert(
         onDismissRequest = saveAndClose,
         title = { Text(title) },
         text = {

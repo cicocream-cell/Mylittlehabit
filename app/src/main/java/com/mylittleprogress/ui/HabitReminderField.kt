@@ -85,7 +85,7 @@ fun ReminderTimeField(
             initialMinute = start % 60,
             is24Hour = true
         )
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { showPicker = false },
             title = { Text("Jam pengingat") },
             text = { TimePicker(state = state) },

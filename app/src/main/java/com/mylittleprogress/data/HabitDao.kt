@@ -19,7 +19,7 @@ interface HabitDao {
         """
         SELECT h.id AS id, h.name AS name,
                h.daysMask AS daysMask, h.note AS note, h.remindAt AS remindAt, h.sortOrder AS sortOrder,
-               h.targetValue AS targetValue, h.unit AS unit, h.category AS category,
+               h.targetValue AS targetValue, h.unit AS unit, h.category AS category, h.isQuit AS isQuit,
                COALESCE((SELECT p.amount FROM progress_logs p
                          WHERE p.habitId = h.id AND p.date = :today), 0) AS todayAmount,
                EXISTS(SELECT 1 FROM completions c
@@ -47,7 +47,7 @@ interface HabitDao {
 
     @Query(
         "UPDATE habits SET name = :name, note = :note, daysMask = :mask, remindAt = :remindAt, " +
-            "targetValue = :targetValue, unit = :unit, category = :category WHERE id = :id"
+            "targetValue = :targetValue, unit = :unit, category = :category, isQuit = :isQuit WHERE id = :id"
     )
     suspend fun updateHabit(
         id: Long,
@@ -57,7 +57,8 @@ interface HabitDao {
         remindAt: Int,
         targetValue: Int,
         unit: String,
-        category: String
+        category: String,
+        isQuit: Boolean
     )
 
     @Query("UPDATE habits SET category = :newName WHERE category = :oldName")

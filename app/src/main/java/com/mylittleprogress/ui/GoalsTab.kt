@@ -1,0 +1,352 @@
+package com.mylittleprogress.ui
+
+import android.content.Context
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mylittleprogress.HabitArchiveStore
+import com.mylittleprogress.REWARD_PERCENT
+import com.mylittleprogress.data.AppDatabase
+import com.mylittleprogress.monthScore
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.flow.combine
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** done = target tercapai / liburan sudah dinikmati. month = bulan yang dipakai untuk klaim. */
+data class GoalItem(val text: String, val done: Boolean = false, val month: String = "")
+
+object GoalStore {
+    const val GOALS = "goals2027"
+    const val REWARDS = "rewards"
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences("goals_2027", Context.MODE_PRIVATE)
+
+    fun toJson(context: Context, key: String): JSONArray =
+        JSONArray(prefs(context).getString(key, "[]"))
+
+    fun parse(array: JSONArray): List<GoalItem> = (0 until array.length()).map {
+        val o = array.getJSONObject(it)
+        GoalItem(o.getString("text"), o.optBoolean("done"), o.optString("month"))
+    }
+
+    fun load(context: Context, key: String) = parse(toJson(context, key))
+
+    fun save(context: Context, key: String, items: List<GoalItem>) {
+        val array = JSONArray()
+        items.forEach {
+            array.put(JSONObject().put("text", it.text).put("done", it.done).put("month", it.month))
+        }
+        prefs(context).edit().putString(key, array.toString()).apply()
+    }
+}
+
+@Composable
+internal fun GoalsTab(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var goals by remember { mutableStateOf(GoalStore.load(context, GoalStore.GOALS)) }
+    var rewards by remember { mutableStateOf(GoalStore.load(context, GoalStore.REWARDS)) }
+    fun saveGoals(list: List<GoalItem>) {
+        goals = list
+        GoalStore.save(context, GoalStore.GOALS, list)
+    }
+    fun saveRewards(list: List<GoalItem>) {
+        rewards = list
+        GoalStore.save(context, GoalStore.REWARDS, list)
+    }
+
+    var editing by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
+    // true = tambah target, false = tambah liburan
+    var adding by remember { mutableStateOf<Boolean?>(null) }
+
+    val today = LocalDate.now()
+    val current = YearMonth.from(today)
+    val previous = current.minusMonths(1)
+    HabitArchiveStore.init(context)
+    val archived = HabitArchiveStore.archivedIds
+    val scores = remember(today, archived) {
+        val dao = AppDatabase.get(context).habitDao()
+        combine(
+            dao.observeHabitInfos(),
+            dao.observeCompletionsBetween(previous.atDay(1).toString(), today.toString())
+        ) { habits, completions ->
+            val active = habits.filter { it.id !in archived }
+            val zone = ZoneId.systemDefault()
+            monthScore(previous, today, active, completions, zone) to
+                monthScore(current, today, active, completions, zone)
+        }
+    }.collectAsStateWithLifecycle(initialValue = null).value
+
+    val monthName = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("id-ID"))
+    val claimed = rewards.any { it.month == previous.toString() }
+    val canClaim = scores?.first?.qualifies == true && !claimed
+
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        val done = goals.count { it.done }
+        val colors = MaterialTheme.colorScheme
+        MenuHeader(
+            title = "Impian 2027",
+            subtitle = "$done dari ${goals.size} target tercapai",
+            progress = if (goals.isEmpty()) 0f else done.toFloat() / goals.size
+        )
+
+        SectionTitle("Target") { adding = true }
+        if (goals.isEmpty()) Hint("Belum ada target. Tulis satu impian pertamamu.")
+        goals.forEachIndexed { i, goal ->
+            ItemCard(
+                emoji = if (goal.done) "\u2705" else goalEmoji(goal.text),
+                title = goal.text,
+                subtitle = if (goal.done) "Tercapai, keren!" else "Ketuk untuk tandai tercapai",
+                crossed = goal.done,
+                highlight = goal.done,
+                onClick = { saveGoals(goals.mapIndexed { j, g -> if (i == j) g.copy(done = !g.done) else g }) },
+                onEdit = { editing = true to i },
+                onDelete = { saveGoals(goals.filterIndexed { j, _ -> i != j }) }
+            )
+        }
+
+        SectionTitle("Hadiah liburan") { adding = false }
+        scores?.let { (last, now) ->
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = colors.surface)
+            ) {
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ring(now.percent / 100f, colors.primary)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Bulan ini", fontWeight = FontWeight.Bold)
+                        Text(
+                            if (now.percent >= REWARD_PERCENT) "Target $REWARD_PERCENT% tercapai, pertahankan!"
+                            else "Kurang ${REWARD_PERCENT - now.percent}% lagi menuju liburan",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "${previous.format(monthName)}: ${last.percent}% \u00B7 " + when {
+                                claimed -> "sudah diklaim"
+                                last.qualifies -> "pilih liburanmu!"
+                                else -> "terkunci"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+        if (rewards.isEmpty()) Hint("Tambahkan tempat yang ingin kamu kunjungi.")
+        rewards.forEachIndexed { i, reward ->
+            ItemCard(
+                emoji = tripEmoji(reward.text),
+                title = reward.text,
+                subtitle = when {
+                    reward.done -> "\u2705 Diklaim untuk ${YearMonth.parse(reward.month).format(monthName)}"
+                    canClaim -> "\uD83D\uDD13 Siap diklaim"
+                    else -> "\uD83D\uDD12 Terbuka di $REWARD_PERCENT%"
+                },
+                highlight = reward.done || canClaim,
+                actionLabel = if (!reward.done && canClaim) "Klaim" else null,
+                onClick = {
+                    if (!reward.done && canClaim) {
+                        saveRewards(rewards.mapIndexed { j, r ->
+                            if (i == j) r.copy(done = true, month = previous.toString()) else r
+                        })
+                    }
+                },
+                onEdit = { editing = false to i },
+                onDelete = { saveRewards(rewards.filterIndexed { j, _ -> i != j }) }
+            )
+        }
+    }
+
+    adding?.let { isGoal ->
+        EditDialog(
+            title = if (isGoal) "Target baru" else "Liburan baru",
+            initial = "",
+            onSave = {
+                if (isGoal) saveGoals(goals + GoalItem(it)) else saveRewards(rewards + GoalItem(it))
+                adding = null
+            },
+            onDismiss = { adding = null }
+        )
+    }
+
+    editing?.let { (isGoal, index) ->
+        val list = if (isGoal) goals else rewards
+        list.getOrNull(index)?.let { item ->
+            EditDialog(
+                title = "Ubah",
+                initial = item.text,
+                onSave = { newText ->
+                    val updated = list.mapIndexed { j, g -> if (j == index) g.copy(text = newText) else g }
+                    if (isGoal) saveGoals(updated) else saveRewards(updated)
+                    editing = null
+                },
+                onDismiss = { editing = null }
+            )
+        }
+    }
+}
+
+private fun goalEmoji(text: String): String {
+    val t = text.lowercase()
+    return when {
+        "qur" in t || "ibadah" in t || "sholat" in t -> "\uD83D\uDCD6"
+        "tubuh" in t || "sehat" in t || "badan" in t -> "\uD83D\uDCAA"
+        "uang" in t || "nabung" in t || "tabung" in t -> "\uD83D\uDCB0"
+        "baca" in t || "belajar" in t || "kuliah" in t -> "\uD83D\uDCDA"
+        else -> "\uD83C\uDF1F"
+    }
+}
+
+private fun tripEmoji(text: String): String {
+    val t = text.lowercase()
+    return when {
+        "pantai" in t || "pulau" in t -> "\uD83C\uDFD6\uFE0F"
+        "gunung" in t || "ranu" in t || "bromo" in t || "camp" in t -> "\uD83C\uDFD5\uFE0F"
+        "eksplor" in t || "kota" in t -> "\uD83E\uDDED"
+        else -> "\u2708\uFE0F"
+    }
+}
+
+@Composable
+internal fun Ring(value: Float, color: Color) {
+    val shown by animateFloatAsState(value, tween(700), label = "lingkaran")
+    Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(
+            progress = { shown },
+            modifier = Modifier.fillMaxSize(),
+            color = color,
+            trackColor = color.copy(alpha = 0.2f),
+            strokeWidth = 7.dp
+        )
+        Text("${(value * 100).toInt()}%", color = color, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String, onAdd: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        FilledTonalButton(onClick = onAdd) { Text("+ Tambah") }
+    }
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun ItemCard(
+    emoji: String,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    crossed: Boolean = false,
+    highlight: Boolean = false,
+    actionLabel: String? = null
+) {
+    val colors = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth().flipIn(1).animateContentSize(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = if (highlight) colors.primaryContainer else colors.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            Modifier.clickable(onClick = onClick).padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(52.dp).clip(MaterialTheme.shapes.small).background(colors.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) { Text(emoji, style = MaterialTheme.typography.headlineSmall) }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    textDecoration = if (crossed) TextDecoration.LineThrough else null
+                )
+                Text(subtitle, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                if (actionLabel != null) Button(onClick = onClick) { Text(actionLabel) }
+            }
+            Box {
+                TextButton(
+                    onClick = { menu = true },
+                    modifier = Modifier.semantics { contentDescription = "Menu $title" }
+                ) { Text("\u22EE") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Ubah") }, onClick = { menu = false; onEdit() })
+                    DropdownMenuItem(
+                        text = { Text("Hapus", color = colors.error) },
+                        onClick = { menu = false; onDelete() }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditDialog(title: String, initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    GlassAlert(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { OutlinedTextField(value = text, onValueChange = { text = it.take(80) }) },
+        confirmButton = {
+            TextButton(enabled = text.isNotBlank(), onClick = { onSave(text.trim()) }) { Text("Simpan") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+    )
+}
+
+/** Kartu muncul dengan membalik ke depan (3D). */
+@Composable
+internal fun Modifier.flipIn(order: Int): Modifier {
+    if (rememberReduceMotion()) return this
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(450, delayMillis = order * 90)) }
+    return graphicsLayer {
+        rotationX = -50f * (1f - progress.value)
+        alpha = progress.value
+        cameraDistance = 14f * density
+    }
+}
