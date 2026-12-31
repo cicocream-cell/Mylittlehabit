@@ -191,6 +191,9 @@ private fun ProgressPage(
     var monthly by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier) {
+        Box(Modifier.padding(top = 12.dp)) {
+            MenuHeader("Progres", "Lihat perkembanganmu dari waktu ke waktu")
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.Center

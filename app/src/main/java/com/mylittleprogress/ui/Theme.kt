@@ -163,7 +163,7 @@ fun ThemePickerCard() {
     val current = AppThemePalette.fromId(ThemeStore.selectedId)
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {

@@ -171,7 +171,7 @@ internal fun ProgressTab(
                 SummaryCard(s)
 
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().flipIn(0),
                     shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
@@ -248,7 +248,7 @@ private fun SummaryCard(s: ProgressState) {
     val primaryColor = MaterialTheme.colorScheme.primary
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -332,7 +332,7 @@ private fun ProgressMenuCard(onOpen: (ProgressSection) -> Unit) {
     val fg = MaterialTheme.colorScheme.onPrimary
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -712,7 +712,7 @@ private fun HabitStatsCard(s: ProgressState) {
     val total = s.habitStats.size
     val shown = if (expanded) s.habitStats else s.habitStats.take(limit)
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -797,7 +797,7 @@ private fun InsightCard(s: ProgressState) {
     if (bestHabit == null && bestDay == null) return
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().flipIn(0),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {

@@ -72,7 +72,7 @@ fun ReminderCard(modifier: Modifier = Modifier) {
     ) { granted -> if (granted) turnOn() else denied = true }
 
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().flipIn(0),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {

@@ -83,7 +83,7 @@ fun MotivationCard(
     ) {
         Card(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth().flipIn(0)
                 .clickable { editing = true },
             shape = MaterialTheme.shapes.medium,
             colors = CardDefaults.cardColors(

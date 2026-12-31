@@ -51,7 +51,7 @@ fun NoteCard(modifier: Modifier = Modifier) {
 
     Card(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxWidth().flipIn(0)
             .clickable { open = true },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {

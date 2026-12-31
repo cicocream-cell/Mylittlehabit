@@ -116,23 +116,11 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
     ) {
         val done = goals.count { it.done }
         val colors = MaterialTheme.colorScheme
-        Card(
-            Modifier.fillMaxWidth().flipIn(0),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(containerColor = colors.surface)
-        ) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Impian 2027", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "$done dari ${goals.size} target tercapai",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant
-                    )
-                }
-                Ring(if (goals.isEmpty()) 0f else done.toFloat() / goals.size, colors.primary)
-            }
-        }
+        MenuHeader(
+            title = "Impian 2027",
+            subtitle = "$done dari ${goals.size} target tercapai",
+            progress = if (goals.isEmpty()) 0f else done.toFloat() / goals.size
+        )
 
         SectionTitle("Target") { adding = true }
         if (goals.isEmpty()) Hint("Belum ada target. Tulis satu impian pertamamu.")
@@ -254,7 +242,7 @@ private fun tripEmoji(text: String): String {
 }
 
 @Composable
-private fun Ring(value: Float, color: Color) {
+internal fun Ring(value: Float, color: Color) {
     val shown by animateFloatAsState(value, tween(700), label = "lingkaran")
     Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(
@@ -352,7 +340,7 @@ private fun EditDialog(title: String, initial: String, onSave: (String) -> Unit,
 
 /** Kartu muncul dengan membalik ke depan (3D). */
 @Composable
-private fun Modifier.flipIn(order: Int): Modifier {
+internal fun Modifier.flipIn(order: Int): Modifier {
     if (rememberReduceMotion()) return this
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(450, delayMillis = order * 90)) }

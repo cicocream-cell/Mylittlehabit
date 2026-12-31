@@ -88,10 +88,12 @@ private fun SettingsMenuList(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(top = 12.dp, bottom = 28.dp)
+            .padding(top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        MenuHeader("Pengaturan", "Sesuaikan aplikasi dengan caramu")
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().flipIn(0),
             shape = MaterialTheme.shapes.medium,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
@@ -191,7 +193,7 @@ private fun SettingsDetailPage(
             SettingsPage.ACCESSIBILITY -> AccessibilityCard()
             SettingsPage.BACKUP -> {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().flipIn(0),
                     shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {

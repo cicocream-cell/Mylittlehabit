@@ -41,7 +41,7 @@ fun LockCard(modifier: Modifier = Modifier) {
     var message by remember { mutableStateOf<String?>(null) }
 
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().flipIn(0),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {

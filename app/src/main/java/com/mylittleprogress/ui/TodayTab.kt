@@ -767,7 +767,7 @@ private fun HabitRow(
     modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = modifier.fillMaxWidth().animateContentSize(),
+        modifier = modifier.fillMaxWidth().flipIn(0).animateContentSize(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -968,47 +968,10 @@ private fun ProductivityBanner(done: Int, total: Int, filterLabel: String, onFil
         hour < 18 -> "Selamat sore \uD83C\uDF07"
         else -> "Selamat malam \uD83C\uDF19"
     }
-    val fraction by androidx.compose.animation.core.animateFloatAsState(
-        if (total == 0) 0f else done.toFloat() / total,
-        label = "progres"
+    MenuHeader(
+        title = greeting,
+        subtitle = if (total == 0) "Belum ada jadwal hari ini" else "$done dari $total selesai",
+        progress = if (total == 0) 0f else done.toFloat() / total,
+        action = { TextButton(onClick = onFilter) { Text(filterLabel) } }
     )
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(colors.primary, androidx.compose.ui.graphics.lerp(colors.primary, Color.Black, 0.25f))
-                ),
-                MaterialTheme.shapes.large
-            )
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(greeting, color = colors.onPrimary, style = MaterialTheme.typography.titleMedium)
-        Text(
-            if (total == 0) "Belum ada jadwal hari ini" else "$done dari $total selesai",
-            color = colors.onPrimary,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        androidx.compose.material3.LinearProgressIndicator(
-            progress = { fraction },
-            modifier = Modifier.fillMaxWidth().height(8.dp),
-            color = colors.onPrimary,
-            trackColor = colors.onPrimary.copy(alpha = 0.25f)
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "\uD83D\uDE80 Fokus satu per satu",
-                modifier = Modifier.weight(1f),
-                color = colors.onPrimary,
-                style = MaterialTheme.typography.labelLarge
-            )
-            TextButton(
-                onClick = onFilter,
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.onPrimary)
-            ) { Text(filterLabel) }
-        }
-    }
 }
