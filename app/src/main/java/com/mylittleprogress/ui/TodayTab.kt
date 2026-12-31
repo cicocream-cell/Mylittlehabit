@@ -279,7 +279,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         ) {
             item {
                 val visible = showFilters || hasActiveFilter
-                ProductivityBanner(
+                TodayHero(
                     done = allToday.count { it.doneToday },
                     total = allToday.size,
                     filterLabel = if (visible) "Tutup filter" else "Cari & filter",
