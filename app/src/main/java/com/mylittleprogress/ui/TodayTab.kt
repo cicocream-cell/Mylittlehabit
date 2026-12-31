@@ -194,9 +194,14 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     val buildHabits = remember(habits) { habits.filter { !it.isQuit } }
     val quitHabits = remember(habits) { habits.filter { it.isQuit } }
     val latestQuit by rememberUpdatedState(quitHabits)
-    val latestToday by rememberUpdatedState(buildHabits)
+    val groups = remember(buildHabits, categoryList) {
+        val order = categoryList.map { it.name }
+        buildHabits.groupBy { it.category }.toList()
+            .sortedBy { (name, _) -> order.indexOf(name).let { if (it < 0) Int.MAX_VALUE else it } }
+    }
+    val latestGroups by rememberUpdatedState(groups)
+    var collapsed by rememberSaveable { mutableStateOf(listOf<String>()) }
     val latestOther by rememberUpdatedState(otherHabits)
-    val shownToday = reorder.displayed(0, buildHabits)
     val shownQuit = reorder.displayed(2, quitHabits)
     val shownOther = reorder.displayed(1, otherHabits)
 
@@ -205,9 +210,9 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         val o = reorder.order ?: return@LaunchedEffect
         if (reorder.draggingId != null) return@LaunchedEffect
         val dbIds = when (reorder.section) {
-            0 -> buildHabits
+            1 -> otherHabits
             2 -> quitHabits
-            else -> otherHabits
+            else -> groups.getOrNull(reorder.section - 10)?.second.orEmpty()
         }.map { it.id }
         if (dbIds == o) {
             reorder.clear()
@@ -228,7 +233,11 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         val shown = reorder.displayed(
                             sec,
-                            when (sec) { 0 -> latestToday; 2 -> latestQuit; else -> latestOther }
+                            when (sec) {
+                                1 -> latestOther
+                                2 -> latestQuit
+                                else -> latestGroups.getOrNull(sec - 10)?.second.orEmpty()
+                            }
                         )
                         reorder.start(id, sec, shown.map { it.id })
                     },
@@ -241,7 +250,11 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         if (ids != null) {
                             vm.reorderSection(
                                 ids,
-                                when (sec) { 0 -> latestToday; 2 -> latestQuit; else -> latestOther }
+                                when (sec) {
+                                1 -> latestOther
+                                2 -> latestQuit
+                                else -> latestGroups.getOrNull(sec - 10)?.second.orEmpty()
+                            }
                             )
                         }
                     },
@@ -264,44 +277,20 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
+                val visible = showFilters || hasActiveFilter
+                ProductivityBanner(
+                    done = allToday.count { it.doneToday },
+                    total = allToday.size,
+                    filterLabel = if (visible) "Tutup filter" else "Cari & filter",
+                    onFilter = { showFilters = !visible }
+                )
+            }
+            item {
                 MotivationCard(
                     done = allToday.count { it.doneToday },
                     total = allToday.size,
                     modifier = Modifier
                 )
-            }
-            if (allToday.isNotEmpty() || allOther.isNotEmpty()) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            if (allToday.isEmpty()) "Belum ada jadwal hari ini"
-                            else "${allToday.count { it.doneToday }} dari ${allToday.size} selesai",
-                            color = if (allToday.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        val filtersVisible = showFilters || hasActiveFilter
-                        TextButton(onClick = { showFilters = !filtersVisible }) {
-                            Text(if (filtersVisible) "Tutup filter" else "Cari & filter")
-                        }
-                    }
-                }
-            }
-            if (allToday.isNotEmpty()) {
-                item {
-                    val fraction by androidx.compose.animation.core.animateFloatAsState(
-                        allToday.count { it.doneToday }.toFloat() / allToday.size,
-                        label = "progres"
-                    )
-                    androidx.compose.material3.LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxWidth().height(8.dp)
-                    )
-                }
             }
             if ((showFilters || hasActiveFilter) && (allToday.isNotEmpty() || allOther.isNotEmpty())) {
                 item {
@@ -365,21 +354,35 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     )
                 }
             }
-            items(shownToday, key = { it.id }) { habit ->
-                HabitRow(
-                    habit = habit,
-                    streak = streaks[habit.id] ?: 0,
-                    onToggle = { vm.setDone(habit.id, it); HabitWidgetProvider.refresh(context) },
-                    onAddAmount = { vm.addAmount(habit.id, it) },
-                    onSetAmount = { vm.setAmount(habit.id, it) },
-                    categoryTint = categoryColors[habit.category]?.let { categoryColor(it) },
-                    onEdit = {
-                        vm.clearEditError()
-                        toEdit = habit
-                    },
-                    onDelete = { toDelete = habit },
-                    modifier = rowModifier(habit.id, 0)
-                )
+            groups.forEachIndexed { index, (name, list) ->
+                item(key = "kategori:$name") {
+                    CategoryHeader(
+                        name = name,
+                        done = list.count { it.doneToday },
+                        total = list.size,
+                        open = name !in collapsed,
+                        onClick = { collapsed = if (name in collapsed) collapsed - name else collapsed + name }
+                    )
+                }
+                items(
+                        if (name in collapsed && !hasActiveFilter) emptyList() else reorder.displayed(10 + index, list),
+                        key = { it.id }
+                    ) { habit ->
+                    HabitRow(
+                        habit = habit,
+                        streak = streaks[habit.id] ?: 0,
+                        onToggle = { vm.setDone(habit.id, it); HabitWidgetProvider.refresh(context) },
+                        onAddAmount = { vm.addAmount(habit.id, it) },
+                        onSetAmount = { vm.setAmount(habit.id, it) },
+                        categoryTint = categoryColors[habit.category]?.let { categoryColor(it) },
+                        onEdit = {
+                            vm.clearEditError()
+                            toEdit = habit
+                        },
+                        onDelete = { toDelete = habit },
+                        modifier = rowModifier(habit.id, 10 + index)
+                    )
+                }
             }
             if (quitHabits.isNotEmpty()) {
                 item {
@@ -766,7 +769,11 @@ private fun HabitRow(
                 modifier = Modifier.padding(2.dp),
                 label = habit.name
             )
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f)
+                    .clickable(onClickLabel = "Ubah") { onEdit() }
+                    .padding(vertical = 10.dp)
+            ) {
                 Text(
                     habit.name,
                     style = MaterialTheme.typography.bodyLarge,
@@ -905,5 +912,91 @@ private fun QuitPicker(isQuit: Boolean, onChange: (Boolean) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = !isQuit, onClick = { onChange(false) }, label = { Text("Bangun") })
         FilterChip(selected = isQuit, onClick = { onChange(true) }, label = { Text("Hentikan") })
+    }
+}
+
+private fun categoryEmoji(name: String): String {
+    val n = name.lowercase()
+    return when {
+        "ibadah" in n || "ngaji" in n -> "\uD83D\uDD4C"
+        "sehat" in n || "olahraga" in n -> "\uD83D\uDCAA"
+        "belajar" in n || "baca" in n -> "\uD83D\uDCDA"
+        "kerja" in n || "bisnis" in n -> "\uD83D\uDCBC"
+        "uang" in n -> "\uD83D\uDCB0"
+        else -> "\uD83C\uDFAF"
+    }
+}
+
+@Composable
+private fun CategoryHeader(name: String, done: Int, total: Int, open: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(top = 10.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            categoryEmoji(name) + "  " + name.ifBlank { "Tanpa kategori" },
+            modifier = Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            "$done/$total " + if (open) "\u25B4" else "\u25BE",
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun ProductivityBanner(done: Int, total: Int, filterLabel: String, onFilter: () -> Unit) {
+    val hour = java.time.LocalTime.now().hour
+    val greeting = when {
+        hour < 11 -> "Selamat pagi \u2600\uFE0F"
+        hour < 15 -> "Selamat siang \uD83C\uDF24\uFE0F"
+        hour < 18 -> "Selamat sore \uD83C\uDF07"
+        else -> "Selamat malam \uD83C\uDF19"
+    }
+    val fraction by androidx.compose.animation.core.animateFloatAsState(
+        if (total == 0) 0f else done.toFloat() / total,
+        label = "progres"
+    )
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(colors.primary, androidx.compose.ui.graphics.lerp(colors.primary, Color.Black, 0.25f))
+                ),
+                MaterialTheme.shapes.large
+            )
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(greeting, color = colors.onPrimary, style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (total == 0) "Belum ada jadwal hari ini" else "$done dari $total selesai",
+            color = colors.onPrimary,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { fraction },
+            modifier = Modifier.fillMaxWidth().height(8.dp),
+            color = colors.onPrimary,
+            trackColor = colors.onPrimary.copy(alpha = 0.25f)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "\uD83D\uDE80 Fokus satu per satu",
+                modifier = Modifier.weight(1f),
+                color = colors.onPrimary,
+                style = MaterialTheme.typography.labelLarge
+            )
+            TextButton(
+                onClick = onFilter,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.onPrimary)
+            ) { Text(filterLabel) }
+        }
     }
 }

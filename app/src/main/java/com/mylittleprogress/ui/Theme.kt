@@ -131,7 +131,14 @@ fun MyLittleProgressTheme(
     LaunchedEffect(Unit) { ThemeStore.init(context) }
     val palette = AppThemePalette.fromId(ThemeStore.selectedId)
     MaterialTheme(
-        colorScheme = if (darkTheme) darkSchemeFor(palette) else lightSchemeFor(palette),
+        colorScheme = (if (darkTheme) darkSchemeFor(palette) else lightSchemeFor(palette)).let { c ->
+            val soft = androidx.compose.ui.graphics.lerp(c.surface, c.primary, 0.14f)
+            c.copy(
+                primaryContainer = soft, onPrimaryContainer = c.onSurface,
+                secondaryContainer = soft, onSecondaryContainer = c.onSurface,
+                tertiary = c.primary
+            )
+        },
         shapes = AppShapes,
         content = content
     )

@@ -113,14 +113,9 @@ fun HabitScreen(vm: HabitViewModel) {
                 .padding(horizontal = 20.dp)
         ) {
             Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     stringResource(R.string.app_name),
-                    modifier = Modifier.weight(1f),
                     maxLines = 1,
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = FontFamily.Serif,
@@ -145,7 +140,15 @@ fun HabitScreen(vm: HabitViewModel) {
                     Tab(
                         selected = pager.currentPage == i,
                         onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                        text = { Text(label) }
+                        content = {
+                            Text(
+                                label,
+                                modifier = Modifier.padding(vertical = 14.dp),
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
                     )
                 }
             }
