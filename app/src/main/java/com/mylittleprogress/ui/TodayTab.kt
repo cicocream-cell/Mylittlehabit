@@ -54,6 +54,8 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -842,6 +844,16 @@ private fun HabitRow(
                 modifier = Modifier.padding(2.dp),
                 label = habit.name
             )
+            // Ubin gambar seperti di menu 2027.
+            Box(
+                Modifier.padding(end = 10.dp).size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = 0.14f))
+                    .clearAndSetSemantics { },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(habitEmoji(habit.name, habit.category), style = MaterialTheme.typography.titleLarge)
+            }
             Column(
                 modifier = Modifier.weight(1f)
                     .clickable(onClickLabel = "Ubah") { onEdit() }
@@ -974,6 +986,20 @@ private fun QuitPicker(isQuit: Boolean, onChange: (Boolean) -> Unit) {
         FilterChip(selected = !isQuit, onClick = { onChange(false) }, label = { Text("Bangun") })
         FilterChip(selected = isQuit, onClick = { onChange(true) }, label = { Text("Hentikan") })
     }
+}
+
+private fun habitEmoji(name: String, category: String): String {
+    val n = name.lowercase()
+    val map = listOf(
+        "bangun" to "\uD83C\uDF05", "push" to "\uD83D\uDCAA", "olahraga" to "\uD83C\uDFC3",
+        "minum" to "\uD83D\uDCA7", "mandi" to "\uD83D\uDEBF", "makan" to "\uD83C\uDF7D\uFE0F",
+        "skincare" to "\u2728", "wudhu" to "\uD83D\uDCA6", "tidur" to "\uD83C\uDF19",
+        "sholat" to "\uD83D\uDD4C", "shalat" to "\uD83D\uDD4C", "ayat" to "\uD83D\uDCD6",
+        "quran" to "\uD83D\uDCD6", "ngaji" to "\uD83D\uDCD6", "setoran" to "\uD83D\uDCD6",
+        "dzikir" to "\uD83D\uDCFF", "baca" to "\uD83D\uDCDA", "belajar" to "\uD83D\uDCDA",
+        "tabung" to "\uD83D\uDCB0"
+    )
+    return map.firstOrNull { it.first in n }?.second ?: categoryEmoji(category)
 }
 
 private fun categoryEmoji(name: String): String {
