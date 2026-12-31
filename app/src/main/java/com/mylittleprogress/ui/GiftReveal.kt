@@ -39,10 +39,12 @@ private fun overshoot(x: Float): Float {
     return 1f + 2.7f * y * y * y + 1.7f * y * y
 }
 
-private fun DrawScope.face(color: Color, vararg points: Offset) {
+private fun DrawScope.face(color: Color, p1: Offset, p2: Offset, p3: Offset, p4: Offset) {
     val path = Path().apply {
-        moveTo(points[0].x, points[0].y)
-        points.drop(1).forEach { lineTo(it.x, it.y) }
+        moveTo(p1.x, p1.y)
+        lineTo(p2.x, p2.y)
+        lineTo(p3.x, p3.y)
+        lineTo(p4.x, p4.y)
         close()
     }
     drawPath(path, color)
