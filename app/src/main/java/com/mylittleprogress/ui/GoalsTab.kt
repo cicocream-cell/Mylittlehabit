@@ -1,6 +1,8 @@
 package com.mylittleprogress.ui
 
 import android.content.Context
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -114,24 +116,25 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
     ) {
         val done = goals.count { it.done }
         val colors = MaterialTheme.colorScheme
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(listOf(colors.primary, lerp(colors.primary, Color.Black, 0.25f))),
-                    MaterialTheme.shapes.large
-                )
-                .padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Card(
+            Modifier.fillMaxWidth().flipIn(0),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = colors.surface)
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("\u2728 Impian 2027", color = colors.onPrimary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("$done dari ${goals.size} target tercapai", color = colors.onPrimary)
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Impian 2027", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "$done dari ${goals.size} target tercapai",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+                Ring(if (goals.isEmpty()) 0f else done.toFloat() / goals.size, colors.primary)
             }
-            Ring(if (goals.isEmpty()) 0f else done.toFloat() / goals.size, colors.onPrimary)
         }
 
-        SectionTitle("\uD83C\uDFAF Target") { adding = true }
+        SectionTitle("Target") { adding = true }
         if (goals.isEmpty()) Hint("Belum ada target. Tulis satu impian pertamamu.")
         goals.forEachIndexed { i, goal ->
             ItemCard(
@@ -146,7 +149,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
             )
         }
 
-        SectionTitle("\uD83C\uDF81 Hadiah liburan") { adding = false }
+        SectionTitle("Hadiah liburan") { adding = false }
         scores?.let { (last, now) ->
             Card(
                 Modifier.fillMaxWidth(),
@@ -293,16 +296,17 @@ private fun ItemCard(
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     Card(
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        modifier = Modifier.fillMaxWidth().flipIn(1).animateContentSize(),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = if (highlight) colors.primaryContainer else colors.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             Modifier.clickable(onClick = onClick).padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(52.dp).clip(CircleShape).background(colors.primary.copy(alpha = 0.12f)),
+                Modifier.size(52.dp).clip(MaterialTheme.shapes.small).background(colors.primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) { Text(emoji, style = MaterialTheme.typography.headlineSmall) }
             Spacer(Modifier.width(14.dp))
@@ -344,4 +348,17 @@ private fun EditDialog(title: String, initial: String, onSave: (String) -> Unit,
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
     )
+}
+
+/** Kartu muncul dengan membalik ke depan (3D). */
+@Composable
+private fun Modifier.flipIn(order: Int): Modifier {
+    if (rememberReduceMotion()) return this
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(450, delayMillis = order * 90)) }
+    return graphicsLayer {
+        rotationX = -50f * (1f - progress.value)
+        alpha = progress.value
+        cameraDistance = 14f * density
+    }
 }

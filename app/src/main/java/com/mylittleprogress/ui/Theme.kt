@@ -2,6 +2,8 @@ package com.mylittleprogress.ui
 
 import android.content.Context
 import com.mylittleprogress.widget.HabitWidgetProvider
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Typography
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,7 +50,8 @@ enum class AppThemePalette(
     SAGE(0, "Hijau", Color(0xFF3F7D58), Color(0xFF7DBE96), Color(0xFF0E2A1A)),
     OCEAN(1, "Biru", Color(0xFF34678C), Color(0xFF7AB1D9), Color(0xFF0C2333)),
     TERRACOTTA(2, "Terakota", Color(0xFFA0563B), Color(0xFFE09A7F), Color(0xFF33180F)),
-    LAVENDER(3, "Ungu", Color(0xFF6A5A9E), Color(0xFFB3A6E0), Color(0xFF1F1838));
+    LAVENDER(3, "Ungu", Color(0xFF6A5A9E), Color(0xFFB3A6E0), Color(0xFF1F1838)),
+    FOKUS(4, "Fokus", Color(0xFF3D4FC4), Color(0xFFA9B4FF), Color(0xFF111A4D));
 
     companion object {
         fun fromId(id: Int): AppThemePalette = entries.firstOrNull { it.id == id } ?: SAGE
@@ -116,6 +119,14 @@ private fun darkSchemeFor(palette: AppThemePalette) = darkColorScheme(
     error = Color(0xFFE08A8A)
 )
 
+private val AppTypography = Typography().run {
+    copy(
+        titleLarge = titleLarge.copy(fontWeight = FontWeight.Bold),
+        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        bodySmall = bodySmall.copy(lineHeight = 18.sp)
+    )
+}
+
 private val AppShapes = Shapes(
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(20.dp),
@@ -140,6 +151,7 @@ fun MyLittleProgressTheme(
             )
         },
         shapes = AppShapes,
+        typography = AppTypography,
         content = content
     )
 }

@@ -1,5 +1,6 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.stateDescription
@@ -158,11 +159,23 @@ fun HabitScreen(vm: HabitViewModel) {
                 modifier = Modifier.weight(1f),
                 pageSpacing = 20.dp
             ) { page ->
+                val reduce = rememberReduceMotion()
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        if (reduce) return@graphicsLayer
+                        val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                        transformOrigin = TransformOrigin(if (off > 0f) 1f else 0f, 0.5f)
+                        rotationY = -35f * off
+                        alpha = 1f - 0.4f * kotlin.math.abs(off)
+                        cameraDistance = 16f * density
+                    }
+                ) {
                 when (page) {
                     0 -> TodayTab(vm, Modifier.fillMaxSize())
                     1 -> ProgressPage(vm, Modifier.fillMaxSize(), openAchievementsTick)
                     2 -> SettingsTab(vm, Modifier.fillMaxSize())
                     else -> GoalsTab(Modifier.fillMaxSize())
+                }
                 }
             }
         }
