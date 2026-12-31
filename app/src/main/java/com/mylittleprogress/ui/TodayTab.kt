@@ -188,16 +188,25 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     val listState = rememberLazyListState()
     val reorder = remember(listState) { ReorderState(listState) }
     val haptic = LocalHapticFeedback.current
-    val latestToday by rememberUpdatedState(habits)
+    // Kebiasaan yang dibangun dan yang ingin dihentikan tampil di bagian terpisah (0 dan 2).
+    val buildHabits = remember(habits) { habits.filter { !it.isQuit } }
+    val quitHabits = remember(habits) { habits.filter { it.isQuit } }
+    val latestQuit by rememberUpdatedState(quitHabits)
+    val latestToday by rememberUpdatedState(buildHabits)
     val latestOther by rememberUpdatedState(otherHabits)
-    val shownToday = reorder.displayed(0, habits)
+    val shownToday = reorder.displayed(0, buildHabits)
+    val shownQuit = reorder.displayed(2, quitHabits)
     val shownOther = reorder.displayed(1, otherHabits)
 
     // Urutan sementara dilepas setelah urutan baru muncul dari database (atau setelah jeda singkat).
     LaunchedEffect(reorder.order, reorder.draggingId, habits, otherHabits) {
         val o = reorder.order ?: return@LaunchedEffect
         if (reorder.draggingId != null) return@LaunchedEffect
-        val dbIds = (if (reorder.section == 0) habits else otherHabits).map { it.id }
+        val dbIds = when (reorder.section) {
+            0 -> buildHabits
+            2 -> quitHabits
+            else -> otherHabits
+        }.map { it.id }
         if (dbIds == o) {
             reorder.clear()
         } else {
@@ -215,11 +224,10 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val shown = if (sec == 0) {
-                            reorder.displayed(0, latestToday)
-                        } else {
-                            reorder.displayed(1, latestOther)
-                        }
+                        val shown = reorder.displayed(
+                            sec,
+                            when (sec) { 0 -> latestToday; 2 -> latestQuit; else -> latestOther }
+                        )
                         reorder.start(id, sec, shown.map { it.id })
                     },
                     onDrag = { change, amount ->
@@ -229,7 +237,10 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     onDragEnd = {
                         val ids = reorder.end()
                         if (ids != null) {
-                            vm.reorderSection(ids, if (sec == 0) latestToday else latestOther)
+                            vm.reorderSection(
+                                ids,
+                                when (sec) { 0 -> latestToday; 2 -> latestQuit; else -> latestOther }
+                            )
                         }
                     },
                     onDragCancel = { reorder.cancel() }
@@ -355,6 +366,33 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     onDelete = { toDelete = habit },
                     modifier = rowModifier(habit.id, 0)
                 )
+            }
+            if (quitHabits.isNotEmpty()) {
+                item {
+                    Text(
+                        "Ingin dihentikan",
+                        modifier = Modifier.padding(top = 16.dp).semantics { heading() },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                items(shownQuit, key = { it.id }) { habit ->
+                    HabitRow(
+                        habit = habit,
+                        streak = streaks[habit.id] ?: 0,
+                        onToggle = { vm.setDone(habit.id, it); HabitWidgetProvider.refresh(context) },
+                        onAddAmount = { vm.addAmount(habit.id, it) },
+                        onSetAmount = { vm.setAmount(habit.id, it) },
+                        categoryTint = categoryColors[habit.category]?.let { categoryColor(it) },
+                        onEdit = {
+                            vm.clearEditError()
+                            toEdit = habit
+                        },
+                        onDelete = { toDelete = habit },
+                        modifier = rowModifier(habit.id, 2)
+                    )
+                }
             }
             if (otherHabits.isNotEmpty()) {
                 item {
