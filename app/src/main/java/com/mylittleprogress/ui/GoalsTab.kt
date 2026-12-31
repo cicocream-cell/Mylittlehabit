@@ -48,6 +48,7 @@ object GoalStore {
     const val GOALS = "goals2027"
     const val REWARDS = "rewards"
     const val MONTHLY = "monthly_plans"
+    const val YEARLY_REWARDS = "yearly_rewards"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("goals_2027", Context.MODE_PRIVATE)
@@ -86,7 +87,9 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
     }
 
     var plans by remember { mutableStateOf(GoalStore.load(context, GoalStore.MONTHLY)) }
+    var yearRewards by remember { mutableStateOf(GoalStore.load(context, GoalStore.YEARLY_REWARDS)) }
     fun itemsOf(key: String) = when (key) {
+        GoalStore.YEARLY_REWARDS -> yearRewards
         GoalStore.GOALS -> goals
         GoalStore.REWARDS -> rewards
         else -> plans
@@ -94,6 +97,10 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
     fun saveItems(key: String, list: List<GoalItem>) = when (key) {
         GoalStore.GOALS -> saveGoals(list)
         GoalStore.REWARDS -> saveRewards(list)
+        GoalStore.YEARLY_REWARDS -> {
+            yearRewards = list
+            GoalStore.save(context, GoalStore.YEARLY_REWARDS, list)
+        }
         else -> {
             plans = list
             GoalStore.save(context, GoalStore.MONTHLY, list)
@@ -180,7 +187,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
         }
 
         if (tab == 0) {
-                SectionTitle("Hadiah liburan") { adding = GoalStore.REWARDS }
+                SectionTitle("Hadiah bulanan") { adding = GoalStore.REWARDS }
         scores?.let { (last, now) ->
             Card(
                 Modifier.fillMaxWidth(),
@@ -232,17 +239,53 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                 onDelete = { saveRewards(rewards.filterIndexed { j, _ -> i != j }) }
             )
         }
+        } else {
+            // Hadiah tahunan dibuka oleh target tahunan, bukan skor kebiasaan.
+            val percent = if (shown.isEmpty()) 0 else done * 100 / shown.size
+            val ofYear = yearRewards.withIndex().filter { it.value.month == period }
+            val claimedYear = ofYear.any { it.value.done }
+            val unlocked = percent >= REWARD_PERCENT && !claimedYear
+            SectionTitle("Hadiah tahunan") { adding = GoalStore.YEARLY_REWARDS }
+            Hint("Terbuka bila $REWARD_PERCENT% target tahun $year tercapai. Sekarang $percent%.")
+            if (ofYear.isEmpty()) Hint("Tambahkan satu hadiah besar untuk tahun ini.")
+            ofYear.forEach { (i, reward) ->
+                ItemCard(
+                    emoji = "\uD83C\uDFC6",
+                    title = reward.text,
+                    subtitle = when {
+                        reward.done -> "\u2705 Diklaim untuk tahun $year"
+                        unlocked -> "\uD83D\uDD13 Siap diklaim"
+                        claimedYear -> "Hadiah tahun ini sudah dipilih"
+                        else -> "\uD83D\uDD12 Terkunci"
+                    },
+                    highlight = reward.done || unlocked,
+                    actionLabel = if (!reward.done && unlocked) "Klaim" else null,
+                    onClick = {
+                        if (!reward.done && unlocked) {
+                            saveItems(GoalStore.YEARLY_REWARDS, yearRewards.mapIndexed { j, r ->
+                                if (i == j) r.copy(done = true) else r
+                            })
+                        }
+                    },
+                    onEdit = { editing = GoalStore.YEARLY_REWARDS to i },
+                    onDelete = { saveItems(GoalStore.YEARLY_REWARDS, yearRewards.filterIndexed { j, _ -> i != j }) }
+                )
+            }
         }
     }
 
     adding?.let { key ->
         EditDialog(
-            title = if (key == GoalStore.REWARDS) "Liburan baru" else "Target baru",
+            title = when (key) {
+                GoalStore.REWARDS -> "Hadiah bulanan baru"
+                GoalStore.YEARLY_REWARDS -> "Hadiah tahunan baru"
+                else -> "Target baru"
+            },
             initial = "",
             onSave = {
                 val period = when (key) {
                     GoalStore.MONTHLY -> current.plusMonths(monthOffset.toLong()).toString()
-                    GoalStore.GOALS -> year.toString()
+                    GoalStore.GOALS, GoalStore.YEARLY_REWARDS -> year.toString()
                     else -> ""
                 }
                 saveItems(key, itemsOf(key) + GoalItem(it, month = period))
