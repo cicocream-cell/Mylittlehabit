@@ -1,5 +1,6 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -587,17 +588,15 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             ) { toEdit = null }
         }
 
-        AlertDialog(
-            onDismissRequest = {
+        GlassDialog(
+            title = "Ubah kebiasaan",
+            onDismiss = {
                 toEdit = null
                 vm.clearEditError()
             },
-            title = { Text("Ubah kebiasaan") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+            onSave = { save() }
+        ) {
+            BentoTile {
                     OutlinedTextField(
                         value = newName,
                         onValueChange = {
@@ -614,20 +613,39 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             imeAction = ImeAction.Next
                         )
                     )
+            }
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                BentoTile(Modifier.width(124.dp).fillMaxHeight()) {
+                    Text("Jenis", style = MaterialTheme.typography.labelLarge)
+                    FilterChip(selected = !newQuit, onClick = { newQuit = false }, label = { Text("Bangun") })
+                    FilterChip(selected = newQuit, onClick = { newQuit = true }, label = { Text("Hentikan") })
+                }
+                Row(Modifier.weight(1f)) {
+                    BentoTile {
+                        Row {
                     OutlinedTextField(
                         value = newNote,
                         onValueChange = { newNote = it.take(200) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Catatan (opsional)") },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Catatan") },
                         minLines = 2,
                         maxLines = 4,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences
                         )
                     )
-                    QuitPicker(isQuit = newQuit, onChange = { newQuit = it })
-                    Text("Hari", style = MaterialTheme.typography.labelLarge)
-                    DayPicker(mask = newMask, onChange = { newMask = it })
+                        }
+                    }
+                }
+            }
+            BentoTile {
+                Text("Hari", style = MaterialTheme.typography.labelLarge)
+                DayPicker(mask = newMask, onChange = { newMask = it })
+            }
+            BentoTile {
                     CategoryPicker(
                         selected = newCategory,
                         categories = categoryList,
@@ -637,7 +655,9 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             creatingForEdit = true
                         }
                     )
-                    if (!newQuit) TargetField(
+            }
+            if (!newQuit) BentoTile {
+                TargetField(
                         key = habit.id,
                         target = newTarget,
                         unit = newUnit,
@@ -647,19 +667,11 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             vm.clearEditError()
                         }
                     )
-                    ReminderTimeField(minutes = newRemind, onChange = { newRemind = it })
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { save() }) { Text("Simpan") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    toEdit = null
-                    vm.clearEditError()
-                }) { Text("Batal") }
             }
-        )
+            BentoTile {
+                ReminderTimeField(minutes = newRemind, onChange = { newRemind = it })
+            }
+        }
         if (creatingForEdit) {
             CategoryEditDialog(
                 title = "Kategori baru",
