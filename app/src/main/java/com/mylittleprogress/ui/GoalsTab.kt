@@ -187,16 +187,19 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
         SectionTitle(if (tab == 0) "Target bulan ini" else "Target tahun ini") { adding = key }
         if (shown.isEmpty()) Hint("Belum ada target untuk $periodName.")
         shown.forEach { (i, goal) ->
+            androidx.compose.runtime.key(key, period, i) {
             ItemCard(
                 emoji = if (goal.done) "\u2705" else goalEmoji(goal.text),
                 title = goal.text,
                 subtitle = if (goal.done) "Tercapai, keren!" else "Ketuk untuk tandai tercapai",
                 crossed = goal.done,
                 highlight = goal.done,
+                grand = tab == 1,
                 onClick = { saveItems(key, itemsOf(key).mapIndexed { j, g -> if (i == j) g.copy(done = !g.done) else g }) },
                 onEdit = { editing = key to i },
                 onDelete = { saveItems(key, itemsOf(key).filterIndexed { j, _ -> i != j }) }
             )
+            }
         }
 
         if (tab == 0) {
@@ -272,6 +275,8 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                         else -> "\uD83D\uDD12 Terkunci"
                     },
                     highlight = reward.done || unlocked,
+                    grand = reward.done || unlocked,
+                    glow = unlocked,
                     actionLabel = if (!reward.done && unlocked) "Klaim" else null,
                     onClick = {
                         if (!reward.done && unlocked) {
@@ -463,19 +468,28 @@ private fun ItemCard(
     onDelete: () -> Unit,
     crossed: Boolean = false,
     highlight: Boolean = false,
-    actionLabel: String? = null
+    actionLabel: String? = null,
+    grand: Boolean = false,
+    glow: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     var taps by remember { mutableIntStateOf(0) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val effect = if (grand) Modifier.grand3D(taps, glow) else Modifier.tap3D(taps)
+    fun press() {
+        taps++
+        if (grand) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        onClick()
+    }
     Card(
-        modifier = Modifier.fillMaxWidth().flipIn(1).tap3D(taps).animateContentSize(),
+        modifier = Modifier.fillMaxWidth().flipIn(1).then(effect).animateContentSize(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = if (highlight) colors.primaryContainer else colors.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
-            Modifier.clickable { taps++; onClick() }.padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
+            Modifier.clickable { press() }.padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -490,7 +504,7 @@ private fun ItemCard(
                     textDecoration = if (crossed) TextDecoration.LineThrough else null
                 )
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                if (actionLabel != null) Button(onClick = onClick) { Text(actionLabel) }
+                if (actionLabel != null) Button(onClick = { press() }) { Text(actionLabel) }
             }
             Box {
                 TextButton(
