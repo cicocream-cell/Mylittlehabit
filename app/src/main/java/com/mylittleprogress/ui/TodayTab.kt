@@ -54,6 +54,16 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -786,13 +796,44 @@ private fun HabitRow(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Pantulan hanya saat baru dicentang, bukan saat daftar pertama kali tampil.
+    val pop = remember { Animatable(1f) }
+    var wasDone by remember { mutableStateOf(habit.doneToday) }
+    LaunchedEffect(habit.doneToday) {
+        if (habit.doneToday && !wasDone) {
+            pop.snapTo(0.93f)
+            pop.animateTo(1f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMediumLow))
+        } else {
+            pop.snapTo(1f)
+        }
+        wasDone = habit.doneToday
+    }
+    val cardColor by animateColorAsState(
+        targetValue = if (habit.doneToday) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                .compositeOver(MaterialTheme.colorScheme.surface)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        animationSpec = tween(400),
+        label = "cardColor"
+    )
+    val accent = categoryTint ?: MaterialTheme.colorScheme.primary
+
     Card(
-        modifier = modifier.fillMaxWidth().flipIn(0).animateContentSize(),
+        modifier = modifier.fillMaxWidth().flipIn(0)
+            .graphicsLayer {
+                scaleX = pop.value
+                scaleY = pop.value
+            }
+            .animateContentSize(),
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = cardColor)
     ) {
         Row(
-            modifier = Modifier.padding(start = 6.dp, end = 6.dp),
+            modifier = Modifier
+                .drawBehind { drawRect(accent, size = Size(5.dp.toPx(), size.height)) }
+                .padding(start = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CheckDot(
@@ -820,20 +861,14 @@ private fun HabitRow(
                     daysLabel(habit.daysMask),
                     if (habit.remindAt >= 0) "\u23F0 ${formatMinutes(habit.remindAt)}" else null
                 )
-                if (info.isNotEmpty() || habit.category.isNotBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (categoryTint != null && habit.category.isNotBlank()) {
-                            CategoryDot(categoryTint, size = 8.dp)
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Text(
-                            info.joinToString(" \u00B7 "),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                if (info.isNotEmpty()) {
+                    Text(
+                        info.joinToString(" \u00B7 "),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 if (habit.targetValue > 0) {
                     TargetProgress(
@@ -955,20 +990,39 @@ private fun categoryEmoji(name: String): String {
 
 @Composable
 private fun CategoryHeader(name: String, done: Int, total: Int, open: Boolean, onClick: () -> Unit) {
-    Row(
+    val progress by animateFloatAsState(
+        targetValue = if (total > 0) done.toFloat() / total else 0f,
+        animationSpec = tween(600),
+        label = "categoryProgress"
+    )
+    val turn by animateFloatAsState(if (open) 0f else 180f, label = "categoryArrow")
+    Column(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(top = 10.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            categoryEmoji(name) + "  " + name.ifBlank { "Tanpa kategori" },
-            modifier = Modifier.weight(1f).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            "$done/$total " + if (open) "\u25B4" else "\u25BE",
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                categoryEmoji(name) + "  " + name.ifBlank { "Tanpa kategori" },
+                modifier = Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (total > 0 && done == total) "\u2728 $done/$total " else "$done/$total ",
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "\u25B4",
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.graphicsLayer { rotationZ = turn }
+            )
+        }
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.fillMaxWidth().height(4.dp),
             color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold
+            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
         )
     }
 }
