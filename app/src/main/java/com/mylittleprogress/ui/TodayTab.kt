@@ -248,6 +248,9 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
+                TodayHero(done = allToday.count { it.doneToday }, total = allToday.size)
+            }
+            item {
                 MotivationCard(
                     done = allToday.count { it.doneToday },
                     total = allToday.size,
@@ -262,10 +265,8 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            if (allToday.isEmpty()) "Belum ada jadwal hari ini"
-                            else "${allToday.count { it.doneToday }} dari ${allToday.size} selesai",
-                            color = if (allToday.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.primary,
+                            "Kebiasaanmu",
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         val filtersVisible = showFilters || hasActiveFilter
