@@ -376,7 +376,7 @@ object BackupManager {
                     .edit()
                     .putStringSet("archived_ids", HashSet(mapped.map { it.toString() }))
                     .apply()
-                HabitArchiveStore.init(app)
+                HabitArchiveStore.reload(app)
             }
             if (restoredPalette != null) {
                 ThemeStore.select(app, AppThemePalette.fromId(restoredPalette))

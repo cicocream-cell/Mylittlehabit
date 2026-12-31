@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.mylittleprogress.HabitArchiveStore
 import com.mylittleprogress.MainActivity
 import com.mylittleprogress.Motivation
 import com.mylittleprogress.data.AppDatabase
@@ -88,7 +89,8 @@ class ReminderReceiver : BroadcastReceiver() {
                     .observeHabits(LocalDate.now().toString())
                     .first()
                 val bit = 1 shl (LocalDate.now().dayOfWeek.value - 1)
-                val left = habits.count { !it.doneToday && (it.daysMask and bit) != 0 }
+                val archived = HabitArchiveStore.getIds(app)
+                val left = habits.count { it.id !in archived && !it.doneToday && (it.daysMask and bit) != 0 }
                 if (left > 0) showNotification(app, left)
             } catch (e: Exception) {
                 Log.w("Reminder", "Gagal menampilkan pengingat harian", e)

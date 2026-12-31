@@ -1,5 +1,6 @@
 package com.mylittleprogress.reminder
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -26,6 +27,13 @@ import com.mylittleprogress.ui.MyLittleProgressTheme
 
 // Layar alarm penuh: tampil di atas layar kunci, bunyinya berasal dari notifikasi.
 class AlarmActivity : ComponentActivity() {
+
+    // Alarm lain masuk saat layar ini masih terbuka: muat ulang dengan isi yang baru.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recreate()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

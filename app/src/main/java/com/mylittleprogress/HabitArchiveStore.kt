@@ -25,6 +25,12 @@ object HabitArchiveStore {
         loaded = true
     }
 
+    /** Baca ulang dari penyimpanan, misalnya setelah cadangan dipulihkan. */
+    fun reload(context: Context) {
+        loaded = false
+        init(context)
+    }
+
     fun getIds(context: Context): Set<Long> {
         init(context)
         return archivedIds

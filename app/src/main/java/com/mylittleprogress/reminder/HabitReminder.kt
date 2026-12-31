@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.mylittleprogress.HabitArchiveStore
 import com.mylittleprogress.MainActivity
 import com.mylittleprogress.data.AppDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -108,7 +109,8 @@ class HabitReminderReceiver : BroadcastReceiver() {
 
                 val bit = 1 shl (today.dayOfWeek.value - 1)
                 val scheduledToday = (habit.daysMask and bit) != 0
-                if (scheduledToday && !habit.doneToday) {
+                val archived = habitId in HabitArchiveStore.getIds(app)
+                if (scheduledToday && !habit.doneToday && !archived) {
                     showNotification(app, habitId.toInt(), habit.name)
                 }
             } catch (_: Exception) {
