@@ -804,22 +804,23 @@ private fun HabitRow(
             Column(
                 modifier = Modifier.weight(1f)
                     .clickable(onClickLabel = "Ubah") { onEdit() }
-                    .padding(vertical = 10.dp)
+                    .padding(vertical = 6.dp)
             ) {
                 Text(
                     habit.name,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
                     textDecoration = if (habit.doneToday) TextDecoration.LineThrough else TextDecoration.None,
                     color = if (habit.doneToday) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.onSurface
                 )
                 val info = listOfNotNull(
-                    habit.category.ifBlank { null },
-                    if (streak >= 2) (if (habit.isQuit) "Bertahan $streak hari" else "Streak $streak hari") else null,
+                    if (streak >= 2) "\uD83D\uDD25 $streak hari" else null,
                     daysLabel(habit.daysMask),
-                    if (habit.remindAt >= 0) "Ingatkan ${formatMinutes(habit.remindAt)}" else null
+                    if (habit.remindAt >= 0) "\u23F0 ${formatMinutes(habit.remindAt)}" else null
                 )
-                if (info.isNotEmpty()) {
+                if (info.isNotEmpty() || habit.category.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (categoryTint != null && habit.category.isNotBlank()) {
                             CategoryDot(categoryTint, size = 8.dp)
@@ -827,19 +828,12 @@ private fun HabitRow(
                         }
                         Text(
                             info.joinToString(" \u00B7 "),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-                if (habit.note.isNotBlank()) {
-                    Text(
-                        habit.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
                 if (habit.targetValue > 0) {
                     TargetProgress(
