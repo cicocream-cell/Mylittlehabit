@@ -109,7 +109,7 @@ import kotlinx.coroutines.launch
 // Tab Minggu dan Bulan
 
 private enum class ProgressSection(val title: String, val subtitle: String) {
-    ANALYSIS("Analisis lengkap", "Tren, pola hari, kategori, dan ulasan"),
+    ANALYSIS("Analisis lengkap", "Penjelasan mudah, satu saran, dan ulasan"),
     ACHIEVEMENTS("Gelar & lencana", "Peringkat, lencana, dan riwayat 16 minggu")
 }
 
@@ -217,10 +217,7 @@ internal fun ProgressTab(
                 )
                 when (section) {
                     ProgressSection.ANALYSIS -> {
-                        InsightCard(s)
-                        WeeklyTrendCard()
-                        DayOfWeekPatternCard()
-                        CategoryStatsCard(s.habitStats, categoryColors)
+                        SimpleAnalysis(s)
                         ReviewCard(s)
                     }
                     ProgressSection.ACHIEVEMENTS -> {
