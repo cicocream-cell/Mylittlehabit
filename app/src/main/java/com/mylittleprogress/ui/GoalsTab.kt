@@ -1,6 +1,9 @@
 package com.mylittleprogress.ui
 
 import android.content.Context
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -84,6 +87,8 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
         GoalStore.save(context, GoalStore.REWARDS, list)
     }
 
+    var editing by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
+
     val today = LocalDate.now()
     val current = YearMonth.from(today)
     val previous = current.minusMonths(1)
@@ -110,7 +115,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
         modifier = modifier.verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth().animateContentSize()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Target 2027", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text("${goals.count { it.done }} dari ${goals.size} tercapai")
@@ -125,6 +130,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                             modifier = Modifier.weight(1f),
                             textDecoration = if (goal.done) TextDecoration.LineThrough else null
                         )
+                        TextButton(onClick = { editing = true to i }) { Text("Ubah") }
                         TextButton(onClick = { saveGoals(goals.filterIndexed { j, _ -> i != j }) }) { Text("Hapus") }
                     }
                 }
@@ -132,14 +138,15 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
             }
         }
 
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth().animateContentSize()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Hadiah liburan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text("Capai minimal $REWARD_PERCENT% habit dalam sebulan untuk membuka satu liburan.")
                 scores?.let { (last, now) ->
                     Text("Bulan ini: ${now.percent}% (${now.done} dari ${now.possible})")
+                    val shown by animateFloatAsState(now.percent / 100f, label = "bulan")
                     LinearProgressIndicator(
-                        progress = { now.percent / 100f },
+                        progress = { shown },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
@@ -169,6 +176,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                                 })
                             }) { Text("Klaim") }
                         }
+                        TextButton(onClick = { editing = false to i }) { Text("Ubah") }
                         TextButton(onClick = { saveRewards(rewards.filterIndexed { j, _ -> i != j }) }) { Text("Hapus") }
                     }
                 }
@@ -176,6 +184,35 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
             }
         }
     }
+
+    editing?.let { (isGoal, index) ->
+        val list = if (isGoal) goals else rewards
+        list.getOrNull(index)?.let { item ->
+            EditDialog(
+                initial = item.text,
+                onSave = { newText ->
+                    val updated = list.mapIndexed { j, g -> if (j == index) g.copy(text = newText) else g }
+                    if (isGoal) saveGoals(updated) else saveRewards(updated)
+                    editing = null
+                },
+                onDismiss = { editing = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditDialog(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ubah") },
+        text = { OutlinedTextField(value = text, onValueChange = { text = it.take(80) }) },
+        confirmButton = {
+            TextButton(enabled = text.isNotBlank(), onClick = { onSave(text.trim()) }) { Text("Simpan") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
+    )
 }
 
 @Composable

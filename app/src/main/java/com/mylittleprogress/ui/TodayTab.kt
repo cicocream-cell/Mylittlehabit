@@ -159,6 +159,8 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     var toDelete by remember { mutableStateOf<HabitWithToday?>(null) }
     var toEdit by remember { mutableStateOf<HabitWithToday?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var showQuit by rememberSaveable { mutableStateOf(true) }
+    var showOther by rememberSaveable { mutableStateOf(false) }
 
     val closeAdd = {
         adding = false
@@ -289,6 +291,18 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                     }
                 }
             }
+            if (allToday.isNotEmpty()) {
+                item {
+                    val fraction by androidx.compose.animation.core.animateFloatAsState(
+                        allToday.count { it.doneToday }.toFloat() / allToday.size,
+                        label = "progres"
+                    )
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth().height(8.dp)
+                    )
+                }
+            }
             if ((showFilters || hasActiveFilter) && (allToday.isNotEmpty() || allOther.isNotEmpty())) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -369,15 +383,15 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             }
             if (quitHabits.isNotEmpty()) {
                 item {
-                    Text(
-                        "Ingin dihentikan",
-                        modifier = Modifier.padding(top = 16.dp).semantics { heading() },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    TextButton(onClick = { showQuit = !showQuit }) {
+                        Text(
+                            "Ingin dihentikan (${quitHabits.size}) " + if (showQuit) "\u25B4" else "\u25BE",
+                            color = MaterialTheme.colorScheme.tertiary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
-                items(shownQuit, key = { it.id }) { habit ->
+                items(if (showQuit) shownQuit else emptyList(), key = { it.id }) { habit ->
                     HabitRow(
                         habit = habit,
                         streak = streaks[habit.id] ?: 0,
@@ -396,15 +410,15 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             }
             if (otherHabits.isNotEmpty()) {
                 item {
-                    Text(
-                        "Bukan jadwal hari ini",
-                        modifier = Modifier.padding(top = 16.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    TextButton(onClick = { showOther = !showOther }) {
+                        Text(
+                            "Bukan jadwal hari ini (${otherHabits.size}) " + if (showOther) "\u25B4" else "\u25BE",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
-                items(shownOther, key = { it.id }) { habit ->
+                items(if (showOther || hasActiveFilter) shownOther else emptyList(), key = { it.id }) { habit ->
                     HabitRow(
                         habit = habit,
                         streak = streaks[habit.id] ?: 0,
@@ -738,8 +752,8 @@ private fun HabitRow(
     modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.fillMaxWidth().animateContentSize(),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
@@ -760,53 +774,31 @@ private fun HabitRow(
                     color = if (habit.doneToday) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.onSurface
                 )
-                if (habit.isQuit) {
-                    Text(
-                        "Ingin dihentikan · centang jika berhasil menahan diri",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
-                }
-                if (habit.category.isNotBlank()) {
+                val info = listOfNotNull(
+                    habit.category.ifBlank { null },
+                    if (streak >= 2) (if (habit.isQuit) "Bertahan $streak hari" else "Streak $streak hari") else null,
+                    daysLabel(habit.daysMask),
+                    if (habit.remindAt >= 0) "Ingatkan ${formatMinutes(habit.remindAt)}" else null
+                )
+                if (info.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (categoryTint != null) {
+                        if (categoryTint != null && habit.category.isNotBlank()) {
                             CategoryDot(categoryTint, size = 8.dp)
                             Spacer(Modifier.width(6.dp))
                         }
                         Text(
-                            habit.category,
+                            info.joinToString(" \u00B7 "),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-                if (streak >= 2) {
-                    Text(
-                        if (habit.isQuit) "Bertahan $streak hari" else "Streak $streak hari",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                daysLabel(habit.daysMask)?.let { label ->
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (habit.remindAt >= 0) {
-                    Text(
-                        "Ingatkan ${formatMinutes(habit.remindAt)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
                 if (habit.note.isNotBlank()) {
                     Text(
                         habit.note,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

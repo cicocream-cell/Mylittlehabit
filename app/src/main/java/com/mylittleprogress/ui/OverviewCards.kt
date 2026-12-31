@@ -259,7 +259,7 @@ private fun AchievementsCard(items: List<Achievement>) {
     val visible = if (expanded) items else items.take(6)
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.padding(16.dp).animateContentSize()) {
