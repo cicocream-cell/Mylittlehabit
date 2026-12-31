@@ -11,10 +11,16 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mylittleprogress.HabitStat
 import com.mylittleprogress.Period
@@ -42,7 +48,7 @@ internal fun SimpleAnalysis(s: ProgressState) {
         Text("Yang sudah kamu kerjakan $whenText", style = MaterialTheme.typography.bodyMedium)
         Text(
             "${s.doneTotal} dari ${s.possibleTotal} tugas",
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
         Bar(s.percent / 100f, MaterialTheme.colorScheme.onPrimary)
@@ -50,19 +56,31 @@ internal fun SimpleAnalysis(s: ProgressState) {
 
     ReportCard {
         Title("Tiap kebiasaan")
-        habits.forEach { h ->
-            val status = when {
-                rate(h) >= 0.8f -> "Lancar"
-                rate(h) >= 0.5f -> "Kadang bolong"
-                else -> "Sering terlewat"
-            }
+        var showAll by rememberSaveable { mutableStateOf(false) }
+        val shown = if (showAll) habits else habits.take(5)
+        shown.forEach { h ->
+            val color = if (rate(h) < 0.5f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(h.name, fontWeight = FontWeight.SemiBold)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(status, style = MaterialTheme.typography.bodySmall)
-                    Text("${h.days} dari ${h.daysElapsed} hari", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        h.name,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "${h.days}/${h.daysElapsed} hari",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = color
+                    )
                 }
-                Bar(rate(h), MaterialTheme.colorScheme.primary)
+                Bar(rate(h), color)
+            }
+        }
+        if (habits.size > 5) {
+            TextButton(onClick = { showAll = !showAll }) {
+                Text(if (showAll) "Tampilkan lebih sedikit" else "Lihat semua (${habits.size})")
             }
         }
     }
@@ -100,7 +118,7 @@ private fun ReportCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         color = color,
         contentColor = when (color) {
             MaterialTheme.colorScheme.primary -> MaterialTheme.colorScheme.onPrimary
@@ -108,7 +126,7 @@ private fun ReportCard(
             else -> MaterialTheme.colorScheme.onSurface
         }
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
     }
 }
 
@@ -121,7 +139,7 @@ private fun Title(text: String) {
 private fun Bar(value: Float, color: Color) {
     LinearProgressIndicator(
         progress = { value },
-        modifier = Modifier.fillMaxWidth().height(8.dp),
+        modifier = Modifier.fillMaxWidth().height(6.dp),
         color = color,
         trackColor = color.copy(alpha = 0.2f)
     )
