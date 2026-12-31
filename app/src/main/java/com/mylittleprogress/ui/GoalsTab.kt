@@ -365,13 +365,15 @@ private fun WishlistList(
                         for (i in column * rows until minOf((column + 1) * rows, wishes.size)) {
                             val wish = wishes[i]
                             var menu by remember { mutableStateOf(false) }
+                            var taps by remember { mutableIntStateOf(0) }
                             Box {
                                 Row(
                                     Modifier.fillMaxWidth().heightIn(min = rowHeight)
+                                        .tap3D(taps)
                                         .clip(MaterialTheme.shapes.small)
                                         .background(if (wish.done) colors.primaryContainer else colors.surface)
                                         .combinedClickable(
-                                            onClick = { onToggle(i) },
+                                            onClick = { taps++; onToggle(i) },
                                             onLongClickLabel = "Ubah atau hapus",
                                             onLongClick = { menu = true }
                                         )
@@ -465,14 +467,15 @@ private fun ItemCard(
 ) {
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
+    var taps by remember { mutableIntStateOf(0) }
     Card(
-        modifier = Modifier.fillMaxWidth().flipIn(1).animateContentSize(),
+        modifier = Modifier.fillMaxWidth().flipIn(1).tap3D(taps).animateContentSize(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = if (highlight) colors.primaryContainer else colors.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
-            Modifier.clickable(onClick = onClick).padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
+            Modifier.clickable { taps++; onClick() }.padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -518,6 +521,30 @@ private fun EditDialog(title: String, initial: String, onSave: (String) -> Unit,
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
     )
+}
+
+/** Kartu miring ke dalam (3D) lalu memantul kembali setiap kali [taps] bertambah. */
+@Composable
+private fun Modifier.tap3D(taps: Int): Modifier {
+    if (rememberReduceMotion()) return this
+    val press = remember { Animatable(0f) }
+    LaunchedEffect(taps) {
+        if (taps > 0) {
+            press.animateTo(1f, tween(110))
+            press.animateTo(
+                0f,
+                androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 300f)
+            )
+        }
+    }
+    return graphicsLayer {
+        val p = press.value
+        rotationX = 24f * p
+        rotationY = -8f * p
+        scaleX = 1f - 0.06f * p
+        scaleY = 1f - 0.06f * p
+        cameraDistance = 10f * density
+    }
 }
 
 /** Kartu muncul dengan membalik ke depan (3D). */
