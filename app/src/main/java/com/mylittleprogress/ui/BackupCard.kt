@@ -155,6 +155,7 @@ object BackupManager {
         root.put("version", 8)
         root.put(GoalStore.GOALS, GoalStore.toJson(app, GoalStore.GOALS))
         root.put(GoalStore.REWARDS, GoalStore.toJson(app, GoalStore.REWARDS))
+        root.put(GoalStore.MONTHLY, GoalStore.toJson(app, GoalStore.MONTHLY))
         root.put("categories", categoriesJson)
         root.put("habits", habitsJson)
         root.put("completions", completionsJson)
@@ -305,6 +306,8 @@ object BackupManager {
             val goals = root.optJSONArray(GoalStore.GOALS)?.let { GoalStore.parse(it) }
             val rewards = root.optJSONArray(GoalStore.REWARDS)?.let { GoalStore.parse(it) }
 
+            val monthly = root.optJSONArray(GoalStore.MONTHLY)?.let { GoalStore.parse(it) }
+
             // Mulai mengganti data. Satu transaksi: berhasil semua, atau tidak berubah sama sekali.
             val db = AppDatabase.get(app)
             val dao = db.habitDao()
@@ -369,6 +372,7 @@ object BackupManager {
             }
             goals?.let { GoalStore.save(app, GoalStore.GOALS, it) }
             rewards?.let { GoalStore.save(app, GoalStore.REWARDS, it) }
+            monthly?.let { GoalStore.save(app, GoalStore.MONTHLY, it) }
 
             if (oldArchivedIds != null) {
                 val mapped = oldArchivedIds.mapNotNull { idMap[it] }.toSet()
@@ -376,7 +380,7 @@ object BackupManager {
                     .edit()
                     .putStringSet("archived_ids", HashSet(mapped.map { it.toString() }))
                     .apply()
-                HabitArchiveStore.init(app)
+                HabitArchiveStore.reload(app)
             }
             if (restoredPalette != null) {
                 ThemeStore.select(app, AppThemePalette.fromId(restoredPalette))

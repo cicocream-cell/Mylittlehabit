@@ -110,7 +110,7 @@ fun HabitScreen(vm: HabitViewModel) {
     val overview by vm.overview.collectAsStateWithLifecycle()
     var openAchievementsTick by rememberSaveable { mutableIntStateOf(0) }
 
-    val labels = listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), stringResource(R.string.tab_settings), "2027")
+    val labels = listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), stringResource(R.string.tab_settings), "Plan")
     val icons = listOf("\u2705", "\uD83D\uDCCA", "\u2699\uFE0F", "\uD83C\uDFAF")
 
     Scaffold(

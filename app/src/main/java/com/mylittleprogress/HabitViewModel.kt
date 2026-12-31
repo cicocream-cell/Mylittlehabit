@@ -1,5 +1,7 @@
 package com.mylittleprogress
 
+import androidx.compose.runtime.snapshotFlow
+import com.mylittleprogress.widget.HabitWidgetProvider
 import android.util.Log
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -66,6 +68,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     private val addMutex = Mutex()
 
     init {
+        HabitArchiveStore.init(app)
         // Pulihkan alarm pengingat per kebiasaan (bisa hilang setelah aplikasi dihentikan paksa).
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -94,6 +97,8 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 block()
+                // Widget disegarkan setelah data benar-benar tersimpan.
+                HabitWidgetProvider.refresh(getApplication<Application>())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -248,17 +253,18 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
 
     // habitId -> jumlah hari terjadwal berturut-turut yang dicentang.
     val streaks: StateFlow<Map<Long, Int>> =
-        combine(today, dao.observeAllCompletions(), schedules) { t, all, masks ->
+        combine(today, dao.observeAllCompletions(), schedules, StreakFreezeStore.changes) { t, all, masks, _ ->
             val now = LocalDate.parse(t)
+            val frozen = StreakFreezeStore.allDates(app)
             all.groupBy { it.habitId }
                 .mapValues { (id, rows) ->
-                    streakOf(rows.map { it.date }.toSet(), now, masks[id] ?: ALL_DAYS)
+                    streakOf(rows.map { it.date }.toSet(), now, masks[id] ?: ALL_DAYS, frozen)
                 }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     // Hitung mundur dari hari ini. Hari yang bukan jadwalnya dilewati (tidak memutus streak).
     // Bila hari ini terjadwal tapi belum dicentang, mulai dari kemarin.
-    private fun streakOf(dates: Set<String>, today: LocalDate, mask: Int): Int {
+    private fun streakOf(dates: Set<String>, today: LocalDate, mask: Int, frozen: Set<String>): Int {
         if ((mask and ALL_DAYS) == 0) return 0
         fun scheduled(d: LocalDate) = (mask and (1 shl (d.dayOfWeek.value - 1))) != 0
 
@@ -267,7 +273,8 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
         var count = 0
         while (true) {
             if (scheduled(day)) {
-                if (day.toString() in dates) count++ else break
+                if (day.toString() in dates) count++
+                else if (day.toString() !in frozen) break
             }
             day = day.minusDays(1)
         }
@@ -297,9 +304,10 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                 val (start, end) = rangeFor(p, o, todayDate)
                 combine(
                     dao.observeHabitInfos(),
-                    dao.observeCompletionsBetween(start.toString(), end.toString())
-                ) { habits, completions ->
-                    buildProgress(p, o, todayDate, start, end, habits, completions)
+                    dao.observeCompletionsBetween(start.toString(), end.toString()),
+                    snapshotFlow { HabitArchiveStore.archivedIds }
+                ) { habits, completions, archived ->
+                    buildProgress(p, o, todayDate, start, end, habits.filter { it.id !in archived }, completions)
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

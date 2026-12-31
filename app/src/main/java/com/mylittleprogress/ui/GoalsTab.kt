@@ -47,6 +47,7 @@ data class GoalItem(val text: String, val done: Boolean = false, val month: Stri
 object GoalStore {
     const val GOALS = "goals2027"
     const val REWARDS = "rewards"
+    const val MONTHLY = "monthly_plans"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("goals_2027", Context.MODE_PRIVATE)
@@ -84,9 +85,27 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
         GoalStore.save(context, GoalStore.REWARDS, list)
     }
 
-    var editing by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
-    // true = tambah target, false = tambah liburan
-    var adding by remember { mutableStateOf<Boolean?>(null) }
+    var plans by remember { mutableStateOf(GoalStore.load(context, GoalStore.MONTHLY)) }
+    fun itemsOf(key: String) = when (key) {
+        GoalStore.GOALS -> goals
+        GoalStore.REWARDS -> rewards
+        else -> plans
+    }
+    fun saveItems(key: String, list: List<GoalItem>) = when (key) {
+        GoalStore.GOALS -> saveGoals(list)
+        GoalStore.REWARDS -> saveRewards(list)
+        else -> {
+            plans = list
+            GoalStore.save(context, GoalStore.MONTHLY, list)
+        }
+    }
+
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
+    var year by rememberSaveable { mutableIntStateOf(maxOf(2027, LocalDate.now().year)) }
+    var editing by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    // Kunci daftar yang sedang ditambah.
+    var adding by remember { mutableStateOf<String?>(null) }
 
     val today = LocalDate.now()
     val current = YearMonth.from(today)
@@ -114,30 +133,54 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
         modifier = modifier.verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        val done = goals.count { it.done }
         val colors = MaterialTheme.colorScheme
-        MenuHeader(
-            title = "Impian 2027",
-            subtitle = "$done dari ${goals.size} target tercapai",
-            progress = if (goals.isEmpty()) 0f else done.toFloat() / goals.size
-        )
+        TabRow(selectedTabIndex = tab, containerColor = colors.surface) {
+            listOf("Bulanan", "Tahunan").forEachIndexed { i, label ->
+                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+            }
+        }
 
-        SectionTitle("Target") { adding = true }
-        if (goals.isEmpty()) Hint("Belum ada target. Tulis satu impian pertamamu.")
-        goals.forEachIndexed { i, goal ->
+        val month = current.plusMonths(monthOffset.toLong())
+        val key = if (tab == 0) GoalStore.MONTHLY else GoalStore.GOALS
+        val period = if (tab == 0) month.toString() else year.toString()
+        val periodName = if (tab == 0) month.format(monthName) else year.toString()
+        // Target lama (tanpa tahun) dianggap target 2027.
+        val shown = itemsOf(key).withIndex().filter {
+            it.value.month == period || (tab == 1 && year == 2027 && it.value.month.isEmpty())
+        }
+        val done = shown.count { it.value.done }
+
+        MenuHeader(
+            title = "Plan $periodName",
+            subtitle = "$done dari ${shown.size} target tercapai",
+            progress = if (shown.isEmpty()) 0f else done.toFloat() / shown.size
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { if (tab == 0) monthOffset-- else year-- }) { Text("\u2039 Sebelumnya") }
+            TextButton(onClick = { if (tab == 0) monthOffset++ else year++ }) { Text("Berikutnya \u203A") }
+        }
+
+        SectionTitle(if (tab == 0) "Target bulan ini" else "Target tahun ini") { adding = key }
+        if (shown.isEmpty()) Hint("Belum ada target untuk $periodName.")
+        shown.forEach { (i, goal) ->
             ItemCard(
                 emoji = if (goal.done) "\u2705" else goalEmoji(goal.text),
                 title = goal.text,
                 subtitle = if (goal.done) "Tercapai, keren!" else "Ketuk untuk tandai tercapai",
                 crossed = goal.done,
                 highlight = goal.done,
-                onClick = { saveGoals(goals.mapIndexed { j, g -> if (i == j) g.copy(done = !g.done) else g }) },
-                onEdit = { editing = true to i },
-                onDelete = { saveGoals(goals.filterIndexed { j, _ -> i != j }) }
+                onClick = { saveItems(key, itemsOf(key).mapIndexed { j, g -> if (i == j) g.copy(done = !g.done) else g }) },
+                onEdit = { editing = key to i },
+                onDelete = { saveItems(key, itemsOf(key).filterIndexed { j, _ -> i != j }) }
             )
         }
 
-        SectionTitle("Hadiah liburan") { adding = false }
+        if (tab == 0) {
+                SectionTitle("Hadiah liburan") { adding = GoalStore.REWARDS }
         scores?.let { (last, now) ->
             Card(
                 Modifier.fillMaxWidth(),
@@ -185,33 +228,38 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                         })
                     }
                 },
-                onEdit = { editing = false to i },
+                onEdit = { editing = GoalStore.REWARDS to i },
                 onDelete = { saveRewards(rewards.filterIndexed { j, _ -> i != j }) }
             )
         }
+        }
     }
 
-    adding?.let { isGoal ->
+    adding?.let { key ->
         EditDialog(
-            title = if (isGoal) "Target baru" else "Liburan baru",
+            title = if (key == GoalStore.REWARDS) "Liburan baru" else "Target baru",
             initial = "",
             onSave = {
-                if (isGoal) saveGoals(goals + GoalItem(it)) else saveRewards(rewards + GoalItem(it))
+                val period = when (key) {
+                    GoalStore.MONTHLY -> current.plusMonths(monthOffset.toLong()).toString()
+                    GoalStore.GOALS -> year.toString()
+                    else -> ""
+                }
+                saveItems(key, itemsOf(key) + GoalItem(it, month = period))
                 adding = null
             },
             onDismiss = { adding = null }
         )
     }
 
-    editing?.let { (isGoal, index) ->
-        val list = if (isGoal) goals else rewards
+    editing?.let { (key, index) ->
+        val list = itemsOf(key)
         list.getOrNull(index)?.let { item ->
             EditDialog(
                 title = "Ubah",
                 initial = item.text,
                 onSave = { newText ->
-                    val updated = list.mapIndexed { j, g -> if (j == index) g.copy(text = newText) else g }
-                    if (isGoal) saveGoals(updated) else saveRewards(updated)
+                    saveItems(key, list.mapIndexed { j, g -> if (j == index) g.copy(text = newText) else g })
                     editing = null
                 },
                 onDismiss = { editing = null }
