@@ -180,131 +180,44 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
                 .animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    if (week) "Evaluasi mingguan" else "Evaluasi bulanan",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
-                )
-                if (now != null && before != null) {
-                    val diff = now - before
-                    val badgeBg = when {
-                        diff > 0 -> MaterialTheme.colorScheme.primaryContainer
-                        diff < 0 -> MaterialTheme.colorScheme.errorContainer
-                        else -> MaterialTheme.colorScheme.surfaceVariant
-                    }
-                    val badgeFg = when {
-                        diff > 0 -> MaterialTheme.colorScheme.onPrimaryContainer
-                        diff < 0 -> MaterialTheme.colorScheme.onErrorContainer
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    val badgeText = when {
-                        diff > 0 -> "+$diff poin"
-                        diff < 0 -> "$diff poin"
-                        else -> "Stabil"
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(badgeBg)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            badgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = badgeFg
-                        )
-                    }
+            Text(
+                if (week) "Evaluasi mingguan" else "Evaluasi bulanan",
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                when {
+                    now == null -> "Belum ada jadwal pada periode ini."
+                    before == null -> "Terlaksana $now%. Belum ada $unit sebelumnya untuk dibandingkan."
+                    now > before -> "Lebih baik: $now%, $unit sebelumnya $before%."
+                    now < before -> "Menurun: $now%, $unit sebelumnya $before%. Tidak apa-apa."
+                    else -> "Sama dengan $unit sebelumnya: $now%."
                 }
-            }
+            )
 
-            if (now != null && before != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ComparisonBarRow(
-                        label = "$unitCap lalu",
-                        percent = before,
-                        isCurrent = false
+            Text("Bagaimana rasanya?", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1 to "Berat", 3 to "Lumayan", 5 to "Bagus").forEach { (score, label) ->
+                    val selected = rating != null && ratingWord(rating!!) == label
+                    androidx.compose.material3.FilterChip(
+                        selected = selected,
+                        onClick = {
+                            val next = if (selected) null else score
+                            rating = next
+                            ReviewStore.put(context, "$key|rating", next?.toString() ?: "")
+                        },
+                        label = { Text(label) }
                     )
-                    ComparisonBarRow(
-                        label = "$unitCap ini",
-                        percent = now,
-                        isCurrent = true
-                    )
-                }
-            } else {
-                Text(
-                    "Belum ada data pembanding dari $unit sebelumnya.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            if (!week) {
-                val streak = remember(start, end, habits, done) {
-                    HabitStats.longestStreakInRange(start, end, habits, done)
-                }
-                Text(
-                    "Streak terpanjang bulan ini: $streak hari",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "Nilai $unit ini",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    (1..5).forEach { score ->
-                        val selected = rating == score
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                                )
-                                .border(
-                                    width = if (selected) 0.dp else 1.dp,
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    val next = if (selected) null else score
-                                    rating = next
-                                    ReviewStore.put(context, "$key|rating", next?.toString() ?: "")
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "$score",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
                 }
             }
 
             if (week) {
-                ReviewField("$key|plan", "Rencana untuk minggu berikutnya")
+                ReviewField("$key|plan", "Satu hal yang mau dicoba berikutnya")
             } else {
-                ReviewField("$key|good", "Apa yang membaik?")
-                ReviewField("$key|change", "Apa yang mau diubah?")
+                if (remember(key) { ReviewStore.get(context, "$key|good") }.isNotEmpty()) {
+                    ReviewField("$key|good", "Apa yang membaik?")
+                }
+                ReviewField("$key|change", "Satu hal yang mau diubah berikutnya")
             }
 
             Row(
@@ -316,7 +229,7 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
                     TextButton(onClick = { showHistory = !showHistory }) {
                         Text(
                             if (showHistory) "Tutup riwayat"
-                            else "Riwayat evaluasi (${history.size})"
+                            else "Riwayat (${history.size})"
                         )
                     }
                 } else {
@@ -353,7 +266,7 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
                         context.startActivity(Intent.createChooser(send, "Bagikan ringkasan"))
                     }
                 ) {
-                    Text("Bagikan ringkasan")
+                    Text("Bagikan")
                 }
             }
 
@@ -382,7 +295,7 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
                                 )
                                 entry.rating?.let { r ->
                                     Text(
-                                        "Skor $r/5",
+                                        ratingWord(r),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -491,4 +404,10 @@ private fun ReviewField(key: String, label: String) {
             )
         }
     }
+}
+
+private fun ratingWord(score: Int): String = when {
+    score <= 2 -> "Berat"
+    score == 3 -> "Lumayan"
+    else -> "Bagus"
 }
