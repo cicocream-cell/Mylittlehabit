@@ -1,5 +1,7 @@
 package com.mylittleprogress
 
+import com.mylittleprogress.reminder.WeeklySummarySettings
+import com.mylittleprogress.reminder.WeeklySummaryScheduler
 import androidx.compose.runtime.snapshotFlow
 import com.mylittleprogress.widget.HabitWidgetProvider
 import android.util.Log
@@ -75,6 +77,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                 HabitReminderScheduler.scheduleAll(app)
                 // Pengingat harian juga dipasang ulang.
                 if (ReminderSettings.isEnabled(app)) ReminderScheduler.schedule(app)
+                if (WeeklySummarySettings.isEnabled(app)) WeeklySummaryScheduler.schedule(app)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -284,8 +287,11 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Ringkasan: heatmap dan pencapaian (seluruh riwayat) ----
 
     val overview: StateFlow<OverviewState?> =
-        combine(today, dao.observeHabitInfos(), dao.observeAllCompletions()) { t, habits, completions ->
-            Overview.build(LocalDate.parse(t), habits, completions, ZoneId.systemDefault(), StreakFreezeStore.allDates(app))
+        combine(
+            today, dao.observeHabitInfos(), dao.observeAllCompletions(),
+            StreakFreezeStore.changes, snapshotFlow { HabitArchiveStore.archivedIds }
+        ) { t, habits, completions, _, archived ->
+            Overview.build(LocalDate.parse(t), habits, completions, ZoneId.systemDefault(), StreakFreezeStore.allDates(app), archived)
         }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

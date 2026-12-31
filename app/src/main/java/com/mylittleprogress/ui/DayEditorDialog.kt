@@ -1,5 +1,6 @@
 package com.mylittleprogress.ui
 
+import com.mylittleprogress.HabitArchiveStore
 import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.layout.Column
@@ -72,7 +73,8 @@ fun DayEditorDialog(date: LocalDate, onClose: () -> Unit) {
             .atZone(ZoneId.systemDefault())
             .toLocalDate()
     }
-    val visible = habits.filter { h ->
+    val archived = HabitArchiveStore.getIds(context)
+    val visible = habits.filter { it.id !in archived }.filter { h ->
         val created = createdByName[h.name]
         created == null || !created.isAfter(date)
     }

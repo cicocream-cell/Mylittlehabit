@@ -372,6 +372,7 @@ object BackupManager {
                     .edit()
                     .putStringSet("frozen_dates", HashSet(frozenDates))
                     .apply()
+                StreakFreezeStore.changes.value++
             }
             goals?.let { GoalStore.save(app, GoalStore.GOALS, it) }
             rewards?.let { GoalStore.save(app, GoalStore.REWARDS, it) }

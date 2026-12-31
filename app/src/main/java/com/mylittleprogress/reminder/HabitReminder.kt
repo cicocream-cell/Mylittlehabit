@@ -1,5 +1,6 @@
 package com.mylittleprogress.reminder
 
+import com.mylittleprogress.StreakFreezeStore
 import com.mylittleprogress.HabitArchiveStore
 import android.annotation.SuppressLint
 import android.app.AlarmManager
@@ -110,7 +111,8 @@ class HabitReminderReceiver : BroadcastReceiver() {
                 val bit = 1 shl (today.dayOfWeek.value - 1)
                 val scheduledToday = (habit.daysMask and bit) != 0
                 if (scheduledToday && !habit.doneToday &&
-                    habitId !in HabitArchiveStore.getIds(app)) {
+                    habitId !in HabitArchiveStore.getIds(app) &&
+                    !StreakFreezeStore.isFrozen(app, today)) {
                     showNotification(app, habitId.toInt(), habit.name)
                 }
             } catch (_: Exception) {

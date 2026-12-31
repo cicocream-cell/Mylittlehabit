@@ -158,9 +158,8 @@ object AlarmSupport {
         stop(context, id)
         val millis = System.currentTimeMillis() + SNOOZE_MINUTES * 60_000L
         val op = actionIntent(context, ACTION_SHOW, id, text, channelId, 3)
-        alarmManager(context).setAlarmClock(
-            AlarmManager.AlarmClockInfo(millis, openAppIntent(context)), op
-        )
+        // set() menangani izin alarm presisi yang dicabut, supaya Tunda tidak membuat crash.
+        set(context, millis, op)
     }
 }
 
