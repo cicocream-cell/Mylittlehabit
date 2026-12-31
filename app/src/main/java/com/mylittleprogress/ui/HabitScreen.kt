@@ -47,6 +47,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -98,7 +102,7 @@ internal val Track: Color
 internal val dayLabels = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun HabitScreen(vm: HabitViewModel) {
     val pager = rememberPagerState(pageCount = { 4 })
@@ -106,10 +110,28 @@ fun HabitScreen(vm: HabitViewModel) {
     val overview by vm.overview.collectAsStateWithLifecycle()
     var openAchievementsTick by rememberSaveable { mutableIntStateOf(0) }
 
-    Scaffold(containerColor = Color.Transparent) { inner ->
+    val labels = listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), stringResource(R.string.tab_settings), "2027")
+    val icons = listOf("\u2705", "\uD83D\uDCCA", "\u2699\uFE0F", "\uD83C\uDFAF")
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                labels.forEachIndexed { i, label ->
+                    NavigationBarItem(
+                        selected = pager.currentPage == i,
+                        onClick = { scope.launch { pager.animateScrollToPage(i) } },
+                        icon = { Text(icons[i], modifier = Modifier.clearAndSetSemantics { }) },
+                        label = { Text(label, maxLines = 1, softWrap = false) }
+                    )
+                }
+            }
+        }
+    ) { inner ->
         Column(
             modifier = Modifier
                 .padding(inner)
+                .consumeWindowInsets(inner)
                 .imePadding()
                 .padding(horizontal = 20.dp)
         ) {
@@ -131,28 +153,6 @@ fun HabitScreen(vm: HabitViewModel) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-
-            TabRow(
-                selectedTabIndex = pager.currentPage,
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.primary
-            ) {
-                listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), stringResource(R.string.tab_settings), "2027").forEachIndexed { i, label ->
-                    Tab(
-                        selected = pager.currentPage == i,
-                        onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                        content = {
-                            Text(
-                                label,
-                                modifier = Modifier.padding(vertical = 14.dp),
-                                maxLines = 1,
-                                softWrap = false,
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    )
-                }
-            }
 
             HorizontalPager(
                 state = pager,
