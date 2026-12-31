@@ -110,8 +110,8 @@ fun HabitScreen(vm: HabitViewModel) {
     val overview by vm.overview.collectAsStateWithLifecycle()
     var openAchievementsTick by rememberSaveable { mutableIntStateOf(0) }
 
-    val labels = listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), stringResource(R.string.tab_settings), "Plan")
-    val icons = listOf("\u2705", "\uD83D\uDCCA", "\u2699\uFE0F", "\uD83C\uDFAF")
+    val labels = listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), "Plan", stringResource(R.string.tab_settings))
+    val icons = listOf("\u2705", "\uD83D\uDCCA", "\uD83C\uDFAF", "\u2699\uFE0F")
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -173,8 +173,8 @@ fun HabitScreen(vm: HabitViewModel) {
                 when (page) {
                     0 -> TodayTab(vm, Modifier.fillMaxSize())
                     1 -> ProgressPage(vm, Modifier.fillMaxSize(), openAchievementsTick)
-                    2 -> SettingsTab(vm, Modifier.fillMaxSize())
-                    else -> GoalsTab(Modifier.fillMaxSize())
+                    2 -> GoalsTab(Modifier.fillMaxSize())
+                    else -> SettingsTab(vm, Modifier.fillMaxSize())
                 }
                 }
             }
