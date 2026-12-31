@@ -11,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -368,7 +367,7 @@ private fun WishlistList(
                             var menu by remember { mutableStateOf(false) }
                             Box {
                                 Row(
-                                    Modifier.fillMaxWidth().height(rowHeight)
+                                    Modifier.fillMaxWidth().heightIn(min = rowHeight)
                                         .clip(MaterialTheme.shapes.small)
                                         .background(if (wish.done) colors.primaryContainer else colors.surface)
                                         .combinedClickable(
@@ -377,15 +376,13 @@ private fun WishlistList(
                                             onLongClick = { menu = true }
                                         )
                                         .semantics { stateDescription = if (wish.done) "Terwujud" else "Belum terwujud" }
-                                        .padding(horizontal = 8.dp),
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text("${i + 1}.", Modifier.width(28.dp), color = colors.primary, fontWeight = FontWeight.Bold)
                                     Text(
                                         wish.text,
                                         style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
                                         textDecoration = if (wish.done) TextDecoration.LineThrough else null
                                     )
                                 }
