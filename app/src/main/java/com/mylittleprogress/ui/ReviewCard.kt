@@ -2,6 +2,9 @@ package com.mylittleprogress.ui
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -28,10 +32,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -40,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import com.mylittleprogress.HabitStats
 import com.mylittleprogress.Period
 import com.mylittleprogress.ProgressState
@@ -157,6 +166,9 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
             }
         )
     }
+    var writing by remember(key) { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     var showHistory by remember(key) { mutableStateOf(false) }
     val history = remember(key, showHistory) { parseHistory(ReviewStore.allEntries(context), key) }
 
@@ -232,6 +244,7 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
                     moods.forEachIndexed { i, (emoji, label) ->
                         val score = i + 1
                         val isSelected = rating == score
+                        val bounce = remember { Animatable(1f) }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -241,6 +254,13 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
                                 .clickable {
                                     rating = if (isSelected) null else score
                                     ReviewStore.put(context, "$key|rating", rating?.toString() ?: "")
+                                    scope.launch {
+                                        bounce.snapTo(0.6f)
+                                        bounce.animateTo(
+                                            1f,
+                                            spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMediumLow)
+                                        )
+                                    }
                                 }
                                 .semantics {
                                     contentDescription = label
@@ -248,7 +268,15 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(emoji, fontSize = if (isSelected) 26.sp else 20.sp)
+                            Text(
+                                emoji,
+                                fontSize = if (isSelected) 26.sp else 20.sp,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = bounce.value
+                                    scaleY = bounce.value
+                                    rotationZ = (1f - bounce.value) * 30f
+                                }
+                            )
                         }
                     }
                 }
@@ -263,7 +291,14 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
                     maxLines = 3,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
+                        .onFocusChanged { writing = it.isFocused }
                 )
+                if (writing) {
+                    Button(
+                        onClick = { focusManager.clearFocus() },
+                        modifier = Modifier.align(Alignment.End)
+                    ) { Text("Selesai") }
+                }
                 if (note.isEmpty()) {
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
