@@ -100,7 +100,7 @@ internal val dayLabels = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HabitScreen(vm: HabitViewModel) {
-    val pager = rememberPagerState(pageCount = { 3 })
+    val pager = rememberPagerState(pageCount = { 4 })
     val scope = rememberCoroutineScope()
     val overview by vm.overview.collectAsStateWithLifecycle()
     var openAchievementsTick by rememberSaveable { mutableIntStateOf(0) }
@@ -141,7 +141,7 @@ fun HabitScreen(vm: HabitViewModel) {
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.primary
             ) {
-                listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), stringResource(R.string.tab_settings)).forEachIndexed { i, label ->
+                listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), stringResource(R.string.tab_settings), "2027").forEachIndexed { i, label ->
                     Tab(
                         selected = pager.currentPage == i,
                         onClick = { scope.launch { pager.animateScrollToPage(i) } },
@@ -158,7 +158,8 @@ fun HabitScreen(vm: HabitViewModel) {
                 when (page) {
                     0 -> TodayTab(vm, Modifier.fillMaxSize())
                     1 -> ProgressPage(vm, Modifier.fillMaxSize(), openAchievementsTick)
-                    else -> SettingsTab(vm, Modifier.fillMaxSize())
+                    2 -> SettingsTab(vm, Modifier.fillMaxSize())
+                    else -> GoalsTab(Modifier.fillMaxSize())
                 }
             }
         }

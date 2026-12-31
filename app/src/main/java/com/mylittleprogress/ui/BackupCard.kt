@@ -152,7 +152,9 @@ object BackupManager {
 
         val root = JSONObject()
         root.put("app", APP_TAG)
-        root.put("version", 7)
+        root.put("version", 8)
+        root.put(GoalStore.GOALS, GoalStore.toJson(app, GoalStore.GOALS))
+        root.put(GoalStore.REWARDS, GoalStore.toJson(app, GoalStore.REWARDS))
         root.put("categories", categoriesJson)
         root.put("habits", habitsJson)
         root.put("completions", completionsJson)
@@ -299,6 +301,10 @@ object BackupManager {
             }
             val restoredPalette = if (root.has("themePalette")) root.optInt("themePalette", 0) else null
 
+            // Cadangan lama tidak punya daftar ini: data yang ada dibiarkan.
+            val goals = root.optJSONArray(GoalStore.GOALS)?.let { GoalStore.parse(it) }
+            val rewards = root.optJSONArray(GoalStore.REWARDS)?.let { GoalStore.parse(it) }
+
             // Mulai mengganti data. Satu transaksi: berhasil semua, atau tidak berubah sama sekali.
             val db = AppDatabase.get(app)
             val dao = db.habitDao()
@@ -361,6 +367,9 @@ object BackupManager {
                     .putStringSet("frozen_dates", HashSet(frozenDates))
                     .apply()
             }
+            goals?.let { GoalStore.save(app, GoalStore.GOALS, it) }
+            rewards?.let { GoalStore.save(app, GoalStore.REWARDS, it) }
+
             if (oldArchivedIds != null) {
                 val mapped = oldArchivedIds.mapNotNull { idMap[it] }.toSet()
                 app.getSharedPreferences("habit_archive", Context.MODE_PRIVATE)
