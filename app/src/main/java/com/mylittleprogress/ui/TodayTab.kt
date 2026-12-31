@@ -155,6 +155,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     var addTarget by rememberSaveable { mutableIntStateOf(0) }
     var addUnit by rememberSaveable { mutableStateOf("") }
     var addCategory by rememberSaveable { mutableStateOf("") }
+    var addQuit by rememberSaveable { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<HabitWithToday?>(null) }
     var toEdit by remember { mutableStateOf<HabitWithToday?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -168,6 +169,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         addTarget = 0
         addUnit = ""
         addCategory = ""
+        addQuit = false
         vm.clearError()
     }
     val submit = {
@@ -178,7 +180,8 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             remindAt = addRemind,
             targetValue = addTarget,
             unit = addUnit,
-            category = addCategory
+            category = addCategory,
+            isQuit = addQuit
         ) { closeAdd() }
     }
 
@@ -437,6 +440,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             capitalization = KeyboardCapitalization.Sentences
                         )
                     )
+                    QuitPicker(isQuit = addQuit, onChange = { addQuit = it })
                     Text("Hari", style = MaterialTheme.typography.labelLarge)
                     DayPicker(mask = addMask, onChange = { addMask = it })
                     CategoryPicker(
@@ -448,7 +452,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             creatingForAdd = true
                         }
                     )
-                    TargetField(
+                    if (!addQuit) TargetField(
                         key = "add",
                         target = addTarget,
                         unit = addUnit,
@@ -517,12 +521,14 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
         var newTarget by remember(habit.id) { mutableIntStateOf(habit.targetValue) }
         var newUnit by remember(habit.id) { mutableStateOf(habit.unit) }
         var newCategory by remember(habit.id) { mutableStateOf(habit.category) }
+        var newQuit by remember(habit.id) { mutableStateOf(habit.isQuit) }
         var creatingForEdit by remember(habit.id) { mutableStateOf(false) }
         val editError by vm.editError.collectAsStateWithLifecycle()
         val save = {
             vm.editHabit(
                 habit.id, newName, newNote, newMask, newRemind,
-                targetValue = newTarget, unit = newUnit, category = newCategory
+                targetValue = newTarget, unit = newUnit, category = newCategory,
+                isQuit = newQuit
             ) { toEdit = null }
         }
 
@@ -564,6 +570,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             capitalization = KeyboardCapitalization.Sentences
                         )
                     )
+                    QuitPicker(isQuit = newQuit, onChange = { newQuit = it })
                     Text("Hari", style = MaterialTheme.typography.labelLarge)
                     DayPicker(mask = newMask, onChange = { newMask = it })
                     CategoryPicker(
@@ -575,10 +582,10 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             creatingForEdit = true
                         }
                     )
-                    TargetField(
+                    if (!newQuit) TargetField(
                         key = habit.id,
-                        target = habit.targetValue,
-                        unit = habit.unit,
+                        target = newTarget,
+                        unit = newUnit,
                         onChange = { t, u ->
                             newTarget = t
                             newUnit = u
@@ -715,6 +722,13 @@ private fun HabitRow(
                     color = if (habit.doneToday) MaterialTheme.colorScheme.onSurfaceVariant
                     else MaterialTheme.colorScheme.onSurface
                 )
+                if (habit.isQuit) {
+                    Text(
+                        "Ingin dihentikan · centang jika berhasil menahan diri",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
                 if (habit.category.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (categoryTint != null) {
@@ -730,7 +744,7 @@ private fun HabitRow(
                 }
                 if (streak >= 2) {
                     Text(
-                        "Streak $streak hari",
+                        if (habit.isQuit) "Bertahan $streak hari" else "Streak $streak hari",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -853,5 +867,13 @@ private fun DayToggle(index: Int, mask: Int, onChange: (Int) -> Unit, modifier: 
             color = if (selected) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun QuitPicker(isQuit: Boolean, onChange: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !isQuit, onClick = { onChange(false) }, label = { Text("Bangun") })
+        FilterChip(selected = isQuit, onClick = { onChange(true) }, label = { Text("Hentikan") })
     }
 }

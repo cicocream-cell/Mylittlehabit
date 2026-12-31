@@ -62,7 +62,8 @@ private data class RestoredHabit(
     val remindAt: Int,
     val targetValue: Int,
     val unit: String,
-    val category: String
+    val category: String,
+    val isQuit: Boolean
 )
 
 private data class RestoredCompletion(val oldHabitId: Long, val date: String)
@@ -98,6 +99,7 @@ object BackupManager {
             item.put("targetValue", habits[i].targetValue)
             item.put("unit", habits[i].unit)
             item.put("category", habits[i].category)
+            item.put("isQuit", habits[i].isQuit)
             val created = infoById[habits[i].id]?.createdAt ?: System.currentTimeMillis()
             item.put("createdAt", created)
             habitsJson.put(item)
@@ -150,7 +152,7 @@ object BackupManager {
 
         val root = JSONObject()
         root.put("app", APP_TAG)
-        root.put("version", 6)
+        root.put("version", 7)
         root.put("categories", categoriesJson)
         root.put("habits", habitsJson)
         root.put("completions", completionsJson)
@@ -208,7 +210,8 @@ object BackupManager {
                 restoredHabits.add(
                     RestoredHabit(
                         item.getLong("id"), name, item.getLong("createdAt"),
-                        mask, note, remindAt, targetValue, unit, category
+                        mask, note, remindAt, targetValue, unit, category,
+                        item.optBoolean("isQuit", false)
                     )
                 )
             }
@@ -313,7 +316,6 @@ object BackupManager {
                     dao.insertCategory(CategoryEntity(name = c.name, colorIndex = c.colorIndex, sortOrder = index))
                 }
 
-                val idMap = HashMap<Long, Long>()
                 for ((index, h) in restoredHabits.withIndex()) {
                     val newId = dao.insertHabit(
                         HabitEntity(
@@ -327,7 +329,8 @@ object BackupManager {
                             unit = h.unit,
                             category = restoredCategories
                                 .firstOrNull { it.name.equals(h.category, ignoreCase = true) }
-                                ?.name ?: ""
+                                ?.name ?: "",
+                            isQuit = h.isQuit
                         )
                     )
                     idMap[h.oldId] = newId

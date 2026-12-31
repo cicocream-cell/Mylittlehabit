@@ -33,7 +33,9 @@ data class HabitEntity(
     // Satuan target, misalnya "gelas" atau "menit". Kosong bila tanpa target.
     @ColumnInfo(defaultValue = "''") val unit: String = "",
     // Kategori bebas, misalnya "Kesehatan". Kosong = tanpa kategori.
-    @ColumnInfo(defaultValue = "''") val category: String = ""
+    @ColumnInfo(defaultValue = "''") val category: String = "",
+    // true = kebiasaan yang ingin dihentikan; centang berarti berhasil menahan diri hari itu.
+    @ColumnInfo(defaultValue = "0") val isQuit: Boolean = false
 )
 
 @Entity(
@@ -108,7 +110,8 @@ data class HabitWithToday(
     val targetValue: Int,
     val unit: String,
     val todayAmount: Int,
-    val category: String
+    val category: String,
+    val isQuit: Boolean
 )
 
 data class DayCount(
