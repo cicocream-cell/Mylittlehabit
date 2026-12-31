@@ -49,6 +49,7 @@ object GoalStore {
     const val REWARDS = "rewards"
     const val MONTHLY = "monthly_plans"
     const val YEARLY_REWARDS = "yearly_rewards"
+    const val WISHLIST = "wishlist"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("goals_2027", Context.MODE_PRIVATE)
@@ -88,13 +89,19 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
 
     var plans by remember { mutableStateOf(GoalStore.load(context, GoalStore.MONTHLY)) }
     var yearRewards by remember { mutableStateOf(GoalStore.load(context, GoalStore.YEARLY_REWARDS)) }
+    var wishes by remember { mutableStateOf(GoalStore.load(context, GoalStore.WISHLIST)) }
     fun itemsOf(key: String) = when (key) {
+        GoalStore.WISHLIST -> wishes
         GoalStore.YEARLY_REWARDS -> yearRewards
         GoalStore.GOALS -> goals
         GoalStore.REWARDS -> rewards
         else -> plans
     }
     fun saveItems(key: String, list: List<GoalItem>) = when (key) {
+        GoalStore.WISHLIST -> {
+            wishes = list
+            GoalStore.save(context, GoalStore.WISHLIST, list)
+        }
         GoalStore.GOALS -> saveGoals(list)
         GoalStore.REWARDS -> saveRewards(list)
         GoalStore.YEARLY_REWARDS -> {
@@ -137,12 +144,34 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
     val canClaim = scores?.first?.qualifies == true && !claimed
 
     Column(modifier) {
-    FloatingPill(listOf("Bulanan", "Tahunan"), tab) { tab = it }
+    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist"), tab) { tab = it }
     Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         val colors = MaterialTheme.colorScheme
+        if (tab == 2) {
+            val granted = wishes.count { it.done }
+            MenuHeader(
+                title = "Wishlist",
+                subtitle = "$granted dari ${wishes.size} keinginan terwujud",
+                progress = if (wishes.isEmpty()) 0f else granted.toFloat() / wishes.size
+            )
+            SectionTitle("Keinginanku") { adding = GoalStore.WISHLIST }
+            if (wishes.isEmpty()) Hint("Belum ada wishlist. Tulis satu keinginanmu.")
+            wishes.forEachIndexed { i, wish ->
+                ItemCard(
+                    emoji = if (wish.done) "\u2705" else "\uD83C\uDF81",
+                    title = wish.text,
+                    subtitle = if (wish.done) "Sudah terwujud" else "Ketuk untuk tandai terwujud",
+                    crossed = wish.done,
+                    highlight = wish.done,
+                    onClick = { saveItems(GoalStore.WISHLIST, wishes.mapIndexed { j, w -> if (i == j) w.copy(done = !w.done) else w }) },
+                    onEdit = { editing = GoalStore.WISHLIST to i },
+                    onDelete = { saveItems(GoalStore.WISHLIST, wishes.filterIndexed { j, _ -> i != j }) }
+                )
+            }
+        } else {
         val month = current.plusMonths(monthOffset.toLong())
         val key = if (tab == 0) GoalStore.MONTHLY else GoalStore.GOALS
         val period = if (tab == 0) month.toString() else year.toString()
@@ -268,6 +297,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                 )
             }
         }
+        }
     }
     }
 
@@ -276,6 +306,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
             title = when (key) {
                 GoalStore.REWARDS -> "Hadiah bulanan baru"
                 GoalStore.YEARLY_REWARDS -> "Hadiah tahunan baru"
+                GoalStore.WISHLIST -> "Wishlist baru"
                 else -> "Target baru"
             },
             initial = "",
