@@ -136,17 +136,13 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
     val claimed = rewards.any { it.month == previous.toString() }
     val canClaim = scores?.first?.qualifies == true && !claimed
 
+    Column(modifier) {
+    FloatingPill(listOf("Bulanan", "Tahunan"), tab) { tab = it }
     Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
+        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         val colors = MaterialTheme.colorScheme
-        TabRow(selectedTabIndex = tab, containerColor = colors.surface) {
-            listOf("Bulanan", "Tahunan").forEachIndexed { i, label ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
-            }
-        }
-
         val month = current.plusMonths(monthOffset.toLong())
         val key = if (tab == 0) GoalStore.MONTHLY else GoalStore.GOALS
         val period = if (tab == 0) month.toString() else year.toString()
@@ -272,6 +268,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
     }
 
     adding?.let { key ->
