@@ -131,7 +131,7 @@ fun MotivationCard(
     if (editing) {
         var draft by remember { mutableStateOf(mine.joinToString(System.lineSeparator())) }
 
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { editing = false },
             title = { Text("Kutipanku") },
             text = {

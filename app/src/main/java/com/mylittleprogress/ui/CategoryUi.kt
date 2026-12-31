@@ -199,7 +199,7 @@ fun CategoryEditDialog(
     var color by remember { mutableIntStateOf(initialColor) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    GlassAlert(
         onDismissRequest = {
             onClearError()
             onDismiss()
@@ -247,7 +247,7 @@ fun CategoryEditDialog(
     )
 
     if (confirmDelete && onDelete != null) {
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Hapus kategori?") },
             text = {

@@ -42,6 +42,7 @@ fun GlassDialog(
     title: String,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
+    saveLabel: String = "Simpan",
     content: @Composable ColumnScope.() -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
@@ -58,6 +59,7 @@ fun GlassDialog(
         val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.9f).dp
         Column(
             Modifier
+                .flipIn(0)
                 .heightIn(max = maxHeight)
                 .clip(shape)
                 .background(colors.surface.copy(alpha = 0.92f))
@@ -85,7 +87,7 @@ fun GlassDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
             ) {
                 TextButton(onClick = onDismiss) { Text("Batal") }
-                Button(onClick = onSave) { Text("Simpan") }
+                Button(onClick = onSave) { Text(saveLabel) }
             }
         }
     }
@@ -103,5 +105,52 @@ fun BentoTile(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
         border = BorderStroke(1.dp, Color.White.copy(alpha = if (dark) 0.14f else 0.8f))
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+    }
+}
+
+/** Pengganti AlertDialog dengan gaya kaca yang sama. */
+@Composable
+fun GlassAlert(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null
+) {
+    Dialog(onDismissRequest = onDismissRequest) {
+        val colors = MaterialTheme.colorScheme
+        val shape = RoundedCornerShape(28.dp)
+        Column(
+            modifier
+                .flipIn(0)
+                .fillMaxWidth()
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.9f).dp)
+                .clip(shape)
+                .background(colors.surface)
+                .background(
+                    Brush.linearGradient(
+                        listOf(colors.primary.copy(alpha = 0.22f), Color.Transparent, colors.tertiary.copy(alpha = 0.18f))
+                    )
+                )
+                .background(rememberGrain())
+                .border(1.dp, Color.White.copy(alpha = 0.35f), shape)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            title?.let { ProvideTextStyle(MaterialTheme.typography.titleLarge, it) }
+            text?.let {
+                Box(Modifier.weight(1f, fill = false)) {
+                    ProvideTextStyle(MaterialTheme.typography.bodyMedium, it)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                dismissButton?.invoke()
+                confirmButton()
+            }
+        }
     }
 }

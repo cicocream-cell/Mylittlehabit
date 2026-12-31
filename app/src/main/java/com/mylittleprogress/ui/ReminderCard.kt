@@ -193,7 +193,7 @@ fun ReminderCard(modifier: Modifier = Modifier) {
             initialMinute = minute,
             is24Hour = true
         )
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { showPicker = false },
             title = { Text("Jam pengingat") },
             text = { TimePicker(state = state) },

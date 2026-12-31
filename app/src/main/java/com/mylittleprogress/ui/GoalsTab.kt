@@ -327,7 +327,7 @@ private fun ItemCard(
 @Composable
 private fun EditDialog(title: String, initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var text by rememberSaveable { mutableStateOf(initial) }
-    AlertDialog(
+    GlassAlert(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { OutlinedTextField(value = text, onValueChange = { text = it.take(80) }) },

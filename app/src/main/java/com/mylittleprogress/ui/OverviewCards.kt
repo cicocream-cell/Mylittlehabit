@@ -293,7 +293,7 @@ private fun AchievementsCard(items: List<Achievement>) {
 
     selected?.let { a ->
         val line = remember(a.title) { celebrationLine(context, a.title) }
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { selected = null },
             confirmButton = { TextButton(onClick = { selected = null }) { Text("Tutup") } },
             dismissButton = {

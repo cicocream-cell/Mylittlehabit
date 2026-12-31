@@ -89,7 +89,7 @@ fun NoteCard(modifier: Modifier = Modifier) {
 private fun NoteHistoryDialog(older: List<Pair<String, String>>, onClose: () -> Unit) {
     val format = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("id-ID"))
 
-    AlertDialog(
+    GlassAlert(
         onDismissRequest = onClose,
         title = { Text("Semua catatan") },
         text = {
@@ -123,7 +123,7 @@ private fun NoteDialog(
     var draft by rememberSaveable { mutableStateOf(savedText) }
     val format = DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("id-ID"))
 
-    AlertDialog(
+    GlassAlert(
         onDismissRequest = onClose,
         title = { Text("Catatan hari ini") },
         text = {

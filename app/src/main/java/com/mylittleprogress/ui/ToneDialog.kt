@@ -86,7 +86,7 @@ fun ToneDialog(selectedId: String, onSave: (String) -> Unit, onDismiss: () -> Un
         }
     }
 
-    AlertDialog(
+    GlassAlert(
         onDismissRequest = onDismiss,
         title = { Text("Nada alarm") },
         text = {

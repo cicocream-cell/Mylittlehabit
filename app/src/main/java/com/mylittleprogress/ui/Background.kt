@@ -38,6 +38,7 @@ fun AppBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(top, bottom)))
     ) {
+        if (!rememberReduceMotion()) SlowGlow()
         Orbit3D()
         content()
     }

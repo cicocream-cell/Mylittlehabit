@@ -456,19 +456,19 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(bottom = 16.dp)
+                .floating()
         ) { Text("+ Tambah") }
     }
 
     if (adding) {
         var creatingForAdd by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { closeAdd() },
-            title = { Text("Kebiasaan baru") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+        GlassDialog(
+            title = "Kebiasaan baru",
+            onDismiss = { closeAdd() },
+            onSave = { submit() },
+            saveLabel = "Tambah"
+        ) {
+            BentoTile(Modifier.flipIn(1)) {
                     OutlinedTextField(
                         value = text,
                         onValueChange = {
@@ -485,20 +485,39 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             imeAction = ImeAction.Next
                         )
                     )
+            }
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min).flipIn(2),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                BentoTile(Modifier.width(124.dp).fillMaxHeight()) {
+                    Text("Jenis", style = MaterialTheme.typography.labelLarge)
+                    FilterChip(selected = !addQuit, onClick = { addQuit = false }, label = { Text("Bangun") })
+                    FilterChip(selected = addQuit, onClick = { addQuit = true }, label = { Text("Hentikan") })
+                }
+                Row(Modifier.weight(1f)) {
+                    BentoTile {
+                        Row {
                     OutlinedTextField(
                         value = noteText,
                         onValueChange = { noteText = it.take(200) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Catatan (opsional)") },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Catatan") },
                         minLines = 2,
                         maxLines = 4,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Sentences
                         )
                     )
-                    QuitPicker(isQuit = addQuit, onChange = { addQuit = it })
-                    Text("Hari", style = MaterialTheme.typography.labelLarge)
-                    DayPicker(mask = addMask, onChange = { addMask = it })
+                        }
+                    }
+                }
+            }
+            BentoTile(Modifier.flipIn(3)) {
+                Text("Hari", style = MaterialTheme.typography.labelLarge)
+                DayPicker(mask = addMask, onChange = { addMask = it })
+            }
+            BentoTile(Modifier.flipIn(4)) {
                     CategoryPicker(
                         selected = addCategory,
                         categories = categoryList,
@@ -508,7 +527,9 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             creatingForAdd = true
                         }
                     )
-                    if (!addQuit) TargetField(
+            }
+            if (!addQuit) BentoTile {
+                TargetField(
                         key = "add",
                         target = addTarget,
                         unit = addUnit,
@@ -518,12 +539,11 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
                             vm.clearError()
                         }
                     )
-                    ReminderTimeField(minutes = addRemind, onChange = { addRemind = it })
-                }
-            },
-            confirmButton = { TextButton(onClick = { submit() }) { Text("Tambah") } },
-            dismissButton = { TextButton(onClick = { closeAdd() }) { Text("Batal") } }
-        )
+            }
+            BentoTile {
+                ReminderTimeField(minutes = addRemind, onChange = { addRemind = it })
+            }
+        }
         if (creatingForAdd) {
             CategoryEditDialog(
                 title = "Kategori baru",
@@ -693,7 +713,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     }
 
     toDelete?.let { habit ->
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { toDelete = null },
             title = { Text("Arsipkan atau hapus?") },
             text = {
@@ -720,7 +740,7 @@ internal fun TodayTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     }
 
     if (showArchive) {
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { showArchive = false },
             title = { Text("Kebiasaan diarsipkan") },
             text = {

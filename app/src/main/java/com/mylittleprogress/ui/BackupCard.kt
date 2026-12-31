@@ -508,7 +508,7 @@ fun BackupCard(modifier: Modifier = Modifier) {
 
     val chosen = pendingRestore
     if (chosen != null) {
-        AlertDialog(
+        GlassAlert(
             onDismissRequest = { pendingRestore = null },
             title = { Text("Pulihkan data?") },
             text = {

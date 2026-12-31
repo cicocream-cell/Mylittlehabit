@@ -147,7 +147,7 @@ fun RankCard(o: OverviewState) {
 
 @Composable
 private fun RankListDialog(current: RankInfo, onDismiss: () -> Unit) {
-    AlertDialog(
+    GlassAlert(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } },
         title = { Text("Daftar gelar") },
