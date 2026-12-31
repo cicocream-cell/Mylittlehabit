@@ -123,6 +123,8 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
     var editing by remember { mutableStateOf<Pair<String, Int>?>(null) }
     // Kunci daftar yang sedang ditambah.
     var adding by remember { mutableStateOf<String?>(null) }
+    // Hadiah yang sedang dibuka: nama, keterangan, dan apakah hadiah tahunan.
+    var reveal by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
 
     val today = LocalDate.now()
     val current = YearMonth.from(today)
@@ -245,6 +247,9 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                 highlight = reward.done || canClaim,
                 actionLabel = if (!reward.done && canClaim) "Klaim" else null,
                 onClick = {
+                    if (reward.done || canClaim) {
+                        reveal = Triple(reward.text, "Hadiah bulanan", false)
+                    }
                     if (!reward.done && canClaim) {
                         saveRewards(rewards.mapIndexed { j, r ->
                             if (i == j) r.copy(done = true, month = previous.toString()) else r
@@ -279,6 +284,9 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                     glow = unlocked,
                     actionLabel = if (!reward.done && unlocked) "Klaim" else null,
                     onClick = {
+                        if (reward.done || unlocked) {
+                            reveal = Triple(reward.text, "Hadiah tahunan $year", true)
+                        }
                         if (!reward.done && unlocked) {
                             saveItems(GoalStore.YEARLY_REWARDS, yearRewards.mapIndexed { j, r ->
                                 if (i == j) r.copy(done = true) else r
@@ -291,6 +299,10 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
             }
         }
     }
+    }
+
+    reveal?.let { (text, label, gold) ->
+        GiftReveal(tripEmoji(text), text, label, gold) { reveal = null }
     }
 
     adding?.let { key ->
