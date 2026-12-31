@@ -8,6 +8,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -145,33 +149,18 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
 
     Column(modifier) {
     FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist"), tab) { tab = it }
-    Column(
+    if (tab == 2) WishlistList(
+        wishes = wishes,
+        onAdd = { adding = GoalStore.WISHLIST },
+        onToggle = { i -> saveItems(GoalStore.WISHLIST, wishes.mapIndexed { j, w -> if (i == j) w.copy(done = !w.done) else w }) },
+        onEdit = { i -> editing = GoalStore.WISHLIST to i },
+        onDelete = { i -> saveItems(GoalStore.WISHLIST, wishes.filterIndexed { j, _ -> i != j }) },
+        modifier = Modifier.weight(1f).padding(vertical = 8.dp)
+    ) else Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         val colors = MaterialTheme.colorScheme
-        if (tab == 2) {
-            val granted = wishes.count { it.done }
-            MenuHeader(
-                title = "Wishlist",
-                subtitle = "$granted dari ${wishes.size} keinginan terwujud",
-                progress = if (wishes.isEmpty()) 0f else granted.toFloat() / wishes.size
-            )
-            SectionTitle("Keinginanku") { adding = GoalStore.WISHLIST }
-            if (wishes.isEmpty()) Hint("Belum ada wishlist. Tulis satu keinginanmu.")
-            wishes.forEachIndexed { i, wish ->
-                ItemCard(
-                    emoji = if (wish.done) "\u2705" else "\uD83C\uDF81",
-                    title = wish.text,
-                    subtitle = if (wish.done) "Sudah terwujud" else "Ketuk untuk tandai terwujud",
-                    crossed = wish.done,
-                    highlight = wish.done,
-                    onClick = { saveItems(GoalStore.WISHLIST, wishes.mapIndexed { j, w -> if (i == j) w.copy(done = !w.done) else w }) },
-                    onEdit = { editing = GoalStore.WISHLIST to i },
-                    onDelete = { saveItems(GoalStore.WISHLIST, wishes.filterIndexed { j, _ -> i != j }) }
-                )
-            }
-        } else {
         val month = current.plusMonths(monthOffset.toLong())
         val key = if (tab == 0) GoalStore.MONTHLY else GoalStore.GOALS
         val period = if (tab == 0) month.toString() else year.toString()
@@ -297,7 +286,6 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                 )
             }
         }
-        }
     }
     }
 
@@ -335,6 +323,84 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                 },
                 onDismiss = { editing = null }
             )
+        }
+    }
+}
+
+/** Daftar ringkas bernomor. Tinggi baris menyesuaikan layar; dua kolom bila satu kolom tidak muat. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WishlistList(
+    wishes: List<GoalItem>,
+    onAdd: () -> Unit,
+    onToggle: (Int) -> Unit,
+    onEdit: (Int) -> Unit,
+    onDelete: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier) {
+        SectionTitle("Wishlist ${wishes.count { it.done }}/${wishes.size}", onAdd)
+        if (wishes.isEmpty()) {
+            Hint("Belum ada wishlist. Tulis satu keinginanmu.")
+            return@Column
+        }
+        Text(
+            "Ketuk: tandai terwujud. Tekan lama: ubah atau hapus.",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant
+        )
+        Spacer(Modifier.height(6.dp))
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val gap = 4.dp
+            val columns = if ((40.dp + gap) * wishes.size <= maxHeight) 1 else 2
+            val rows = (wishes.size + columns - 1) / columns
+            val rowHeight = ((maxHeight - gap * (rows - 1)) / rows).coerceIn(36.dp, 56.dp)
+            // Gulir hanya cadangan untuk daftar yang sangat panjang.
+            Row(
+                Modifier.verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                repeat(columns) { column ->
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
+                        for (i in column * rows until minOf((column + 1) * rows, wishes.size)) {
+                            val wish = wishes[i]
+                            var menu by remember { mutableStateOf(false) }
+                            Box {
+                                Row(
+                                    Modifier.fillMaxWidth().height(rowHeight)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(if (wish.done) colors.primaryContainer else colors.surface)
+                                        .combinedClickable(
+                                            onClick = { onToggle(i) },
+                                            onLongClickLabel = "Ubah atau hapus",
+                                            onLongClick = { menu = true }
+                                        )
+                                        .semantics { stateDescription = if (wish.done) "Terwujud" else "Belum terwujud" }
+                                        .padding(horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${i + 1}.", Modifier.width(28.dp), color = colors.primary, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        wish.text,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textDecoration = if (wish.done) TextDecoration.LineThrough else null
+                                    )
+                                }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("Ubah") }, onClick = { menu = false; onEdit(i) })
+                                    DropdownMenuItem(
+                                        text = { Text("Hapus", color = colors.error) },
+                                        onClick = { menu = false; onDelete(i) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
