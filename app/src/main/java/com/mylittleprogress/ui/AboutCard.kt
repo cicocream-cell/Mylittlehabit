@@ -37,7 +37,7 @@ import com.mylittleprogress.UpdateInfo
 import com.mylittleprogress.checkForUpdate
 import kotlinx.coroutines.launch
 
-private const val REPO_URL = "https://github.com/cicocream-cell/Mylittlehabit"
+private const val REPO_URL = "https://github.com/cicocream-cell/MyLittleProgress-rilis/releases/latest"
 
 /** Judul kecil untuk mengelompokkan kartu di tab Atur. */
 @Composable
@@ -137,7 +137,7 @@ fun AboutCard(modifier: Modifier = Modifier) {
                 ) {
                     Text(if (checking) "Memeriksa..." else "Cek pembaruan")
                 }
-                TextButton(onClick = { open(REPO_URL) }) { Text("Halaman GitHub") }
+                TextButton(onClick = { open(REPO_URL) }) { Text("Halaman unduhan") }
             }
             TextButton(onClick = { showIntro = true }) { Text("Lihat pengenalan aplikasi") }
             status?.let {

@@ -20,7 +20,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val REPO = "cicocream-cell/Mylittlehabit"
+private const val REPO = "cicocream-cell/MyLittleProgress-rilis"
 
 data class UpdateInfo(val version: String, val pageUrl: String)
 
