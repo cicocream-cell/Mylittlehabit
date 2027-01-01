@@ -359,6 +359,7 @@ private fun WishlistList(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
     Column(modifier) {
         SectionTitle("Wishlist ${wishes.count { it.done }}/${wishes.size}", onAdd)
         if (wishes.isEmpty()) {
@@ -388,28 +389,36 @@ private fun WishlistList(
                             .clip(MaterialTheme.shapes.small)
                             .background(if (wish.done) colors.primaryContainer else colors.surface)
                             .combinedClickable(
-                                onClick = { taps++; onToggle(i) },
+                                onClick = {
+                                    taps++
+                                    com.mylittleprogress.ui.Sfx.tick(context, !wish.done)
+                                    onToggle(i)
+                                },
                                 onLongClickLabel = "Ubah atau hapus",
                                 onLongClick = { menu = true }
                             )
                             .semantics { stateDescription = if (wish.done) "Terwujud" else "Belum terwujud" }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "${i + 1}.",
-                            Modifier.width(numberWidth),
-                            color = colors.primary,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Text(
-                            wish.text,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            textDecoration = if (wish.done) TextDecoration.LineThrough else null
-                        )
+                        // Nomor sejajar dengan baris pertama; teks panjang turun rapi di sampingnya.
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(
+                                "${i + 1}.",
+                                Modifier.width(numberWidth).alignByBaseline(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.primary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                wish.text,
+                                modifier = Modifier.weight(1f).alignByBaseline(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                textDecoration = if (wish.done) TextDecoration.LineThrough else null
+                            )
+                        }
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Ubah") }, onClick = { menu = false; onEdit(i) })
