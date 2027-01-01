@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -14,15 +15,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.mylittleprogress.MainActivity
 import com.mylittleprogress.ui.MyLittleProgressTheme
 
 // Layar alarm penuh: tampil di atas layar kunci, bunyinya berasal dari notifikasi.
@@ -53,14 +56,19 @@ class AlarmActivity : ComponentActivity() {
         val text = intent.getStringExtra(AlarmSupport.EXTRA_TEXT) ?: ""
         val channel = intent.getStringExtra(AlarmSupport.EXTRA_CHANNEL) ?: AlarmSupport.CHANNEL_HABIT
 
+        val level = intent.getIntExtra(AlarmSupport.EXTRA_LEVEL, 0)
+        val mood = AlarmMood.of(level)
+
         setContent {
             MyLittleProgressTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Color(mood.color), contentColor = Color.White) {
                     Column(
                         modifier = Modifier.fillMaxSize().padding(32.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Text(mood.face, style = MaterialTheme.typography.displayLarge)
+                        Spacer(Modifier.height(16.dp))
                         Text(
                             "My Little Progress",
                             style = MaterialTheme.typography.titleMedium
@@ -75,19 +83,23 @@ class AlarmActivity : ComponentActivity() {
                         Spacer(Modifier.height(48.dp))
                         Button(
                             onClick = {
-                                AlarmSupport.stop(applicationContext, id)
+                                AlarmSupport.snooze(applicationContext, id, text, channel, level)
                                 finish()
                             },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Selesai") }
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = {
-                                AlarmSupport.snooze(applicationContext, id, text, channel)
-                                finish()
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White, contentColor = Color.Black
+                            )
                         ) { Text("Tunda ${AlarmSupport.SNOOZE_MINUTES} menit") }
+                        Spacer(Modifier.height(24.dp))
+                        Text(
+                            "Ketuk di sini untuk membuka aplikasi",
+                            modifier = Modifier.clickable {
+                                AlarmSupport.stop(applicationContext, id)
+                                startActivity(Intent(this@AlarmActivity, MainActivity::class.java))
+                                finish()
+                            }.padding(12.dp)
+                        )
                     }
                 }
             }

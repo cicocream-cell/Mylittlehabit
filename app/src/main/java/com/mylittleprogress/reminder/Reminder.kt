@@ -100,52 +100,16 @@ class ReminderReceiver : BroadcastReceiver() {
         }
     }
 
-    @SuppressLint("MissingPermission")
     private fun showNotification(context: Context, left: Int) {
-        val manager = NotificationManagerCompat.from(context)
-        if (!manager.areNotificationsEnabled()) return
-
-        if (AlarmSettings.isLoud(context)) {
-            val text = "Masih ada $left kebiasaan yang belum dicentang hari ini."
-            val quote = Motivation.quote(Motivation.DayMood.REMINDER, LocalDate.now())
-            AlarmSupport.show(
-                context, NOTIFICATION_ID, text,
-                text + System.lineSeparator() + quote, AlarmSupport.CHANNEL_DAILY
-            )
-            return
-        }
-
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Pengingat harian", NotificationManager.IMPORTANCE_DEFAULT)
-        )
-
-        val open = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val mainText = "Masih ada $left kebiasaan yang belum dicentang hari ini."
+        val text = "Masih ada $left kebiasaan yang belum dicentang hari ini."
         val quote = Motivation.quote(Motivation.DayMood.REMINDER, LocalDate.now())
-        val fullText = mainText + System.lineSeparator() + quote
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("My Little Progress")
-            .setContentText(mainText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(fullText))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-
-        manager.notify(NOTIFICATION_ID, notification)
+        AlarmSupport.show(
+            context, NOTIFICATION_ID, text,
+            text + System.lineSeparator() + quote, AlarmSupport.CHANNEL_DAILY
+        )
     }
 
     private companion object {
-        const val CHANNEL_ID = "daily_reminder"
         const val NOTIFICATION_ID = 1001
     }
 }
