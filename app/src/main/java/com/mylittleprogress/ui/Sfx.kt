@@ -9,6 +9,10 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
 /** Efek suara yang dibuat langsung di aplikasi, tanpa berkas audio. */
@@ -63,6 +67,27 @@ internal object Sfx {
             bell(out, 2.8f + random.nextFloat() * 1.1f, 2000f + random.nextFloat() * 2200f, 0.05f, 12f)
         }
         pcm(out)
+    }
+
+    private val check: ShortArray by lazy {
+        val out = FloatArray(RATE * 35 / 100)
+        bell(out, 0f, 880f, 0.14f, 16f)
+        bell(out, 0.06f, 1318.5f, 0.16f, 13f)
+        pcm(out)
+    }
+
+    private val uncheck: ShortArray by lazy {
+        val out = FloatArray(RATE / 5)
+        bell(out, 0f, 523.25f, 0.11f, 22f)
+        pcm(out)
+    }
+
+    // Tetap berbunyi walau kartunya langsung pindah atau tersaring setelah dicentang.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    fun tick(context: Context, done: Boolean) {
+        val app = context.applicationContext
+        scope.launch { play(app, if (done) check else uncheck) }
     }
 
     private fun bell(out: FloatArray, start: Float, freq: Float, volume: Float, decay: Float) {

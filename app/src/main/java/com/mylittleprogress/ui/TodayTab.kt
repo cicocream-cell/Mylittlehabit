@@ -1,5 +1,9 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
@@ -803,13 +807,24 @@ private fun HabitRow(
     var wasDone by remember { mutableStateOf(habit.doneToday) }
     LaunchedEffect(habit.doneToday) {
         if (habit.doneToday && !wasDone) {
-            pop.snapTo(0.93f)
-            pop.animateTo(1f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMediumLow))
+            pop.snapTo(0.965f)
+            pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow))
         } else {
             pop.snapTo(1f)
         }
         wasDone = habit.doneToday
     }
+    // Satu sapuan cahaya lembut setiap kali baru dicentang.
+    val shine = remember { Animatable(0f) }
+    var shineDone by remember { mutableStateOf(habit.doneToday) }
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(habit.doneToday) {
+        val justDone = habit.doneToday && !shineDone
+        shineDone = habit.doneToday
+        shine.snapTo(0f)
+        if (justDone && !reduceMotion) shine.animateTo(1f, tween(750))
+    }
+    val context = LocalContext.current
     val cardColor by animateColorAsState(
         targetValue = if (habit.doneToday) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
@@ -827,6 +842,23 @@ private fun HabitRow(
             .graphicsLayer {
                 scaleX = pop.value
                 scaleY = pop.value
+                rotationX = (1f - pop.value) * 170f
+                cameraDistance = 18f * density
+            }
+            .drawWithContent {
+                drawContent()
+                val p = shine.value
+                if (p > 0f && p < 1f) {
+                    val x = -size.width * 0.4f + 1.8f * size.width * p
+                    drawRoundRect(
+                        Brush.linearGradient(
+                            listOf(Color.Transparent, accent.copy(alpha = 0.22f), Color.Transparent),
+                            start = Offset(x, 0f),
+                            end = Offset(x + size.width * 0.4f, 0f)
+                        ),
+                        cornerRadius = CornerRadius(16.dp.toPx())
+                    )
+                }
             }
             .animateContentSize(),
         shape = MaterialTheme.shapes.medium,
@@ -840,7 +872,10 @@ private fun HabitRow(
         ) {
             CheckDot(
                 done = habit.doneToday,
-                onToggle = { onToggle(!habit.doneToday) },
+                onToggle = {
+                    Sfx.tick(context, !habit.doneToday)
+                    onToggle(!habit.doneToday)
+                },
                 modifier = Modifier.padding(2.dp),
                 label = habit.name
             )
@@ -889,8 +924,16 @@ private fun HabitRow(
                         unit = habit.unit,
                         amount = habit.todayAmount,
                         done = habit.doneToday,
-                        onAdd = onAddAmount,
-                        onSet = onSetAmount
+                        onAdd = {
+                            if (!habit.doneToday && habit.todayAmount + it >= habit.targetValue) {
+                                Sfx.tick(context, true)
+                            }
+                            onAddAmount(it)
+                        },
+                        onSet = {
+                            if (!habit.doneToday && it >= habit.targetValue) Sfx.tick(context, true)
+                            onSetAmount(it)
+                        }
                     )
                 }
             }
