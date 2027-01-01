@@ -1,17 +1,14 @@
 package com.mylittleprogress.reminder
 
+import com.mylittleprogress.StreakFreezeStore
+import com.mylittleprogress.HabitArchiveStore
 import android.annotation.SuppressLint
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.mylittleprogress.HabitArchiveStore
-import com.mylittleprogress.MainActivity
 import com.mylittleprogress.data.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,8 +106,9 @@ class HabitReminderReceiver : BroadcastReceiver() {
 
                 val bit = 1 shl (today.dayOfWeek.value - 1)
                 val scheduledToday = (habit.daysMask and bit) != 0
-                val archived = habitId in HabitArchiveStore.getIds(app)
-                if (scheduledToday && !habit.doneToday && !archived) {
+                if (scheduledToday && !habit.doneToday &&
+                    habitId !in HabitArchiveStore.getIds(app) &&
+                    !StreakFreezeStore.isFrozen(app, today)) {
                     showNotification(app, habitId.toInt(), habit.name)
                 }
             } catch (_: Exception) {
@@ -126,41 +124,13 @@ class HabitReminderReceiver : BroadcastReceiver() {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
 
-        if (AlarmSettings.isLoud(context)) {
-            AlarmSupport.show(
-                context, NOTIFICATION_ID_BASE + habitKey, "Waktunya: $name", null,
-                AlarmSupport.CHANNEL_HABIT
-            )
-            return
-        }
-
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Pengingat kebiasaan", NotificationManager.IMPORTANCE_DEFAULT)
+        AlarmSupport.show(
+            context, NOTIFICATION_ID_BASE + habitKey, "Waktunya: $name", null,
+            AlarmSupport.CHANNEL_HABIT
         )
-
-        val open = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val text = "Waktunya: $name"
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("My Little Progress")
-            .setContentText(text)
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-
-        manager.notify(NOTIFICATION_ID_BASE + habitKey, notification)
     }
 
-    private companion object {
-        const val CHANNEL_ID = "habit_reminder"
+    companion object {
         const val NOTIFICATION_ID_BASE = 2000
     }
 }

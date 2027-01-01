@@ -1,5 +1,7 @@
 package com.mylittleprogress.reminder
 
+import com.mylittleprogress.StreakFreezeStore
+import java.time.Instant
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -14,7 +16,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mylittleprogress.HabitArchiveStore
 import com.mylittleprogress.MainActivity
-import com.mylittleprogress.R
 import com.mylittleprogress.data.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -114,10 +115,13 @@ class WeeklySummaryReceiver : BroadcastReceiver() {
                     var hPossible = 0
                     var hDone = 0
                     val doneSet = completions[h.id] ?: emptySet()
+                    val created = Instant.ofEpochMilli(h.createdAt).atZone(ZoneId.systemDefault()).toLocalDate()
+                    val frozen = StreakFreezeStore.allDates(app)
                     var d = start
                     while (!d.isAfter(today)) {
                         val bit = 1 shl (d.dayOfWeek.value - 1)
-                        if ((h.daysMask and bit) != 0) {
+                        val rest = d.toString() in frozen && d.toString() !in doneSet
+                        if (!d.isBefore(created) && !rest && (h.daysMask and bit) != 0) {
                             hPossible++
                             if (d.toString() in doneSet) hDone++
                         }
@@ -167,7 +171,7 @@ class WeeklySummaryReceiver : BroadcastReceiver() {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("Ringkasan minggu ini")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

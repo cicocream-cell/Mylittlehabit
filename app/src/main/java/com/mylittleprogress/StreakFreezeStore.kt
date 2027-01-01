@@ -1,5 +1,6 @@
 package com.mylittleprogress
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import android.content.Context
 import java.time.LocalDate
 import java.time.YearMonth
@@ -9,6 +10,9 @@ object StreakFreezeStore {
     private const val PREFS = "streak_freeze"
     private const val KEY_DATES = "frozen_dates"
     const val MAX_PER_MONTH = 2
+
+    /** Naik setiap hari istirahat berubah, supaya streak dihitung ulang. */
+    val changes = MutableStateFlow(0)
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -41,6 +45,7 @@ object StreakFreezeStore {
             current.add(key)
         }
         prefs(context).edit().putStringSet(KEY_DATES, HashSet(current)).apply()
+        changes.value++
         return true
     }
 }

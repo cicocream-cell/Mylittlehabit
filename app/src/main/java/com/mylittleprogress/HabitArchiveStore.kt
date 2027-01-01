@@ -25,7 +25,7 @@ object HabitArchiveStore {
         loaded = true
     }
 
-    /** Baca ulang dari penyimpanan, misalnya setelah cadangan dipulihkan. */
+    /** Baca ulang setelah data dipulihkan dari cadangan. */
     fun reload(context: Context) {
         loaded = false
         init(context)
