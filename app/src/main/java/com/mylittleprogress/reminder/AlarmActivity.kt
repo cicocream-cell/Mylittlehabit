@@ -97,7 +97,7 @@ class AlarmActivity : ComponentActivity() {
                         Image(
                             painter = painterResource(Pedas.mascot(shown)),
                             contentDescription = "Maskot Nunas",
-                            modifier = Modifier.size(160.dp).graphicsLayer {
+                            modifier = Modifier.size(260.dp).graphicsLayer {
                                 rotationZ = shake
                                 if (shown >= 2) {
                                     scaleX = 1f + pulse / 3
