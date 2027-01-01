@@ -242,7 +242,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                 emoji = tripEmoji(reward.text),
                 title = reward.text,
                 subtitle = when {
-                    reward.done -> "\u2705 Diklaim untuk ${YearMonth.parse(reward.month).format(monthName)}"
+                    reward.done -> "\u2705 Diklaim" + (runCatching { " untuk " + YearMonth.parse(reward.month).format(monthName) }.getOrDefault(""))
                     canClaim -> "\uD83D\uDD13 Siap diklaim"
                     else -> "\uD83D\uDD12 Terbuka di $REWARD_PERCENT%"
                 },
