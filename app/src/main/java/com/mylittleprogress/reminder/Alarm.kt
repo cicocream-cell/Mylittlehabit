@@ -9,9 +9,29 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.mylittleprogress.HabitArchiveStore
 import com.mylittleprogress.MainActivity
+import com.mylittleprogress.R
+import com.mylittleprogress.data.AppDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+// Ekspresi dan warna alarm: makin sering ditunda, makin kesal.
+enum class AlarmMood(val face: String, val color: Int, val background: Int) {
+    HAPPY("\uD83D\uDE0A", 0xFF2E7D32.toInt(), R.drawable.notif_bg_happy),
+    FLAT("\uD83D\uDE10", 0xFFB45309.toInt(), R.drawable.notif_bg_flat),
+    ANGRY("\uD83D\uDE20", 0xFFC62828.toInt(), R.drawable.notif_bg_angry);
+
+    companion object {
+        fun of(level: Int) = entries[level.coerceIn(0, entries.lastIndex)]
+    }
+}
 
 // Mode alarm: bunyi keras terus-menerus + layar penuh. Aktif secara bawaan.
 object AlarmSettings {
@@ -27,12 +47,12 @@ object AlarmSettings {
 
 object AlarmSupport {
     const val ACTION_SHOW = "com.mylittleprogress.alarm.SHOW"
-    const val ACTION_STOP = "com.mylittleprogress.alarm.STOP"
     const val ACTION_SNOOZE = "com.mylittleprogress.alarm.SNOOZE"
     const val EXTRA_NOTIF_ID = "notif_id"
     const val EXTRA_TEXT = "text"
     const val EXTRA_CHANNEL = "channel"
-    const val SNOOZE_MINUTES = 10
+    const val EXTRA_LEVEL = "level"
+    const val SNOOZE_MINUTES = 5
 
     const val CHANNEL_DAILY = "daily_alarm"
     const val CHANNEL_HABIT = "habit_alarm"
@@ -70,7 +90,7 @@ object AlarmSupport {
     }
 
     private fun actionIntent(
-        c: Context, action: String, id: Int, text: String, channel: String, slot: Int
+        c: Context, action: String, id: Int, text: String, channel: String, slot: Int, level: Int
     ): PendingIntent =
         PendingIntent.getBroadcast(
             c,
@@ -79,16 +99,33 @@ object AlarmSupport {
                 .setAction(action)
                 .putExtra(EXTRA_NOTIF_ID, id)
                 .putExtra(EXTRA_TEXT, text)
-                .putExtra(EXTRA_CHANNEL, channel),
+                .putExtra(EXTRA_CHANNEL, channel)
+                .putExtra(EXTRA_LEVEL, level),
             FLAGS
         )
 
     private fun channelName(id: String) =
         if (id == CHANNEL_DAILY) "Alarm harian" else "Alarm kebiasaan"
 
-    fun show(context: Context, id: Int, text: String, bigText: String?, channelId: String) {
+    private fun views(
+        c: Context, layout: Int, text: String, mood: AlarmMood, snooze: PendingIntent
+    ) = RemoteViews(c.packageName, layout).apply {
+        setInt(R.id.notif_root, "setBackgroundResource", mood.background)
+        setTextViewText(R.id.notif_face, mood.face)
+        setTextViewText(R.id.notif_text, text)
+        setTextViewText(R.id.notif_snooze, "Tunda $SNOOZE_MINUTES mnt")
+        setOnClickPendingIntent(R.id.notif_snooze, snooze)
+    }
+
+    fun show(
+        context: Context, id: Int, text: String, bigText: String?, channelId: String, level: Int = 0
+    ) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
+
+        val loud = AlarmSettings.isLoud(context)
+        // Mode senyap memakai channel biasa: tanpa nada alarm dan tanpa layar penuh.
+        val quietId = if (channelId == CHANNEL_DAILY) "daily_reminder" else "habit_reminder"
 
         // Tiap nada punya channel sendiri, karena bunyi channel tidak bisa diubah.
         val effectiveChannel = ToneSettings.channelFor(context, channelId)
@@ -111,7 +148,13 @@ object AlarmSupport {
             vibrationPattern = longArrayOf(0, 600, 400, 600, 400, 600)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
-        manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(
+            if (loud) channel else NotificationChannel(
+                quietId,
+                if (channelId == CHANNEL_DAILY) "Pengingat harian" else "Pengingat kebiasaan",
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+        )
 
         val fullScreen = PendingIntent.getActivity(
             context, id * 4 + 2,
@@ -119,31 +162,43 @@ object AlarmSupport {
                 .putExtra(EXTRA_NOTIF_ID, id)
                 .putExtra(EXTRA_TEXT, text)
                 .putExtra(EXTRA_CHANNEL, channelId)
+                .putExtra(EXTRA_LEVEL, level)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             FLAGS
         )
 
-        val builder = NotificationCompat.Builder(context, effectiveChannel)
+        val mood = AlarmMood.of(level)
+        val snooze = actionIntent(context, ACTION_SNOOZE, id, text, channelId, 1, level)
+        val small = views(context, R.layout.notif_alarm_small, text, mood, snooze)
+        val big = views(context, R.layout.notif_alarm_big, text, mood, snooze)
+
+        // Tampilan yang diperluas ikut memuat kutipan pengingat harian, bila ada.
+        val expanded = views(context, R.layout.notif_alarm_big, bigText ?: text, mood, snooze)
+        if (bigText != null) expanded.setInt(R.id.notif_text, "setMaxLines", 5)
+
+        val builder = NotificationCompat.Builder(context, if (loud) effectiveChannel else quietId)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("My Little Progress")
             .setContentText(text)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setColor(mood.color)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(small)
+            .setCustomHeadsUpContentView(big)
+            .setCustomBigContentView(expanded)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setFullScreenIntent(fullScreen, true)
-            .setContentIntent(fullScreen)
+            .setContentIntent(openAppIntent(context))
             .setAutoCancel(true)
-            .setTimeoutAfter(10 * 60 * 1000L)
-            .addAction(0, "Selesai", actionIntent(context, ACTION_STOP, id, text, channelId, 0))
-            .addAction(
-                0, "Tunda $SNOOZE_MINUTES mnt",
-                actionIntent(context, ACTION_SNOOZE, id, text, channelId, 1)
-            )
-        if (bigText != null) builder.setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+
+        if (loud) {
+            builder.setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setFullScreenIntent(fullScreen, true)
+                .setTimeoutAfter(10 * 60 * 1000L)
+        }
 
         val notification = builder.build()
-        // Bunyi diulang sampai notifikasi dimatikan (Selesai, Tunda, atau digeser).
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        // Bunyi diulang sampai notifikasi dimatikan (Tunda, diketuk, atau digeser).
+        if (loud) notification.flags = notification.flags or Notification.FLAG_INSISTENT
         try {
             manager.notify(id, notification)
         } catch (_: SecurityException) {
@@ -154,10 +209,10 @@ object AlarmSupport {
         NotificationManagerCompat.from(context).cancel(id)
     }
 
-    fun snooze(context: Context, id: Int, text: String, channelId: String) {
+    fun snooze(context: Context, id: Int, text: String, channelId: String, level: Int) {
         stop(context, id)
         val millis = System.currentTimeMillis() + SNOOZE_MINUTES * 60_000L
-        val op = actionIntent(context, ACTION_SHOW, id, text, channelId, 3)
+        val op = actionIntent(context, ACTION_SHOW, id, text, channelId, 3, level + 1)
         // set() menangani izin alarm presisi yang dicabut, supaya Tunda tidak membuat crash.
         set(context, millis, op)
     }
@@ -170,10 +225,34 @@ class AlarmActionReceiver : BroadcastReceiver() {
         if (id < 0) return
         val text = intent.getStringExtra(AlarmSupport.EXTRA_TEXT) ?: ""
         val channel = intent.getStringExtra(AlarmSupport.EXTRA_CHANNEL) ?: AlarmSupport.CHANNEL_HABIT
+        val level = intent.getIntExtra(AlarmSupport.EXTRA_LEVEL, 0)
         when (intent.action) {
-            AlarmSupport.ACTION_STOP -> AlarmSupport.stop(app, id)
-            AlarmSupport.ACTION_SNOOZE -> AlarmSupport.snooze(app, id, text, channel)
-            AlarmSupport.ACTION_SHOW -> AlarmSupport.show(app, id, text, null, channel)
+            AlarmSupport.ACTION_SNOOZE -> AlarmSupport.snooze(app, id, text, channel, level)
+            AlarmSupport.ACTION_SHOW -> {
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        // Jangan bunyi lagi kalau kebiasaannya sudah dicentang selama ditunda.
+                        val today = LocalDate.now()
+                        val habits = AppDatabase.get(app).habitDao()
+                            .observeHabits(today.toString())
+                            .first()
+                        val done = if (channel == AlarmSupport.CHANNEL_HABIT) {
+                            // 2000 = NOTIFICATION_ID_BASE di HabitReminderReceiver.
+                            habits.any { it.id.toInt() == id - 2000 && it.doneToday }
+                        } else {
+                            val bit = 1 shl (today.dayOfWeek.value - 1)
+                            val archived = HabitArchiveStore.getIds(app)
+                            habits.none { it.id !in archived && !it.doneToday && (it.daysMask and bit) != 0 }
+                        }
+                        if (!done) AlarmSupport.show(app, id, text, null, channel, level)
+                    } catch (_: Exception) {
+                        AlarmSupport.show(app, id, text, null, channel, level)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
         }
     }
 }

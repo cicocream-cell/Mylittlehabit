@@ -123,46 +123,14 @@ class HabitReminderReceiver : BroadcastReceiver() {
         }
     }
 
-    @SuppressLint("MissingPermission")
     private fun showNotification(context: Context, habitKey: Int, name: String) {
-        val manager = NotificationManagerCompat.from(context)
-        if (!manager.areNotificationsEnabled()) return
-
-        if (AlarmSettings.isLoud(context)) {
-            AlarmSupport.show(
-                context, NOTIFICATION_ID_BASE + habitKey, "Waktunya: $name", null,
-                AlarmSupport.CHANNEL_HABIT
-            )
-            return
-        }
-
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Pengingat kebiasaan", NotificationManager.IMPORTANCE_DEFAULT)
+        AlarmSupport.show(
+            context, NOTIFICATION_ID_BASE + habitKey, "Waktunya: $name", null,
+            AlarmSupport.CHANNEL_HABIT
         )
-
-        val open = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val text = "Waktunya: $name"
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("My Little Progress")
-            .setContentText(text)
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-
-        manager.notify(NOTIFICATION_ID_BASE + habitKey, notification)
     }
 
     private companion object {
-        const val CHANNEL_ID = "habit_reminder"
         const val NOTIFICATION_ID_BASE = 2000
     }
 }
