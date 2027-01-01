@@ -14,9 +14,14 @@ object AppLock {
     private const val PREFS = "app_lock"
     private const val KEY = "enabled"
 
+    // Android 9 dan 10 (API 28-29) tidak mendukung gabungan BIOMETRIC_STRONG dengan
+    // DEVICE_CREDENTIAL, jadi di versi itu dipakai BIOMETRIC_WEAK.
     private val AUTH =
-        BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        (if (Build.VERSION.SDK_INT == 28 || Build.VERSION.SDK_INT == 29) {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        }) or BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
     fun isEnabled(context: Context): Boolean =
         context.applicationContext
