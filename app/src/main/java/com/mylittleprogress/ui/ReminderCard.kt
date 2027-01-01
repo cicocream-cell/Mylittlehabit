@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,6 +63,7 @@ fun ReminderCard(modifier: Modifier = Modifier) {
     var loud by remember { mutableStateOf(AlarmSettings.isLoud(context)) }
     var toneId by remember { mutableStateOf(ToneSettings.selectedId(context)) }
     var showTones by remember { mutableStateOf(false) }
+    var angry by remember { mutableStateOf(AlarmSettings.isAngry(context)) }
     val scope = rememberCoroutineScope()
 
     fun turnOn() {
@@ -131,6 +136,42 @@ fun ReminderCard(modifier: Modifier = Modifier) {
                     }
                 }
             )
+        }
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 12.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Mode marah \uD83D\uDE21 (kata-kata pedas)",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Switch(
+                modifier = Modifier.semantics { contentDescription = "Mode marah" },
+                checked = angry,
+                onCheckedChange = { on ->
+                    angry = on
+                    AlarmSettings.setAngry(context, on)
+                }
+            )
+        }
+        // Android 14+: tanpa izin ini alarm tidak bisa tampil layar penuh.
+        if (loud && Build.VERSION.SDK_INT >= 34 &&
+            context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == false
+        ) {
+            TextButton(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                Uri.parse("package:" + context.packageName)
+                            )
+                        )
+                    }
+                }
+            ) { Text("Izinkan alarm layar penuh") }
         }
         Row(
             modifier = Modifier.padding(start = 16.dp, end = 12.dp, bottom = 6.dp),

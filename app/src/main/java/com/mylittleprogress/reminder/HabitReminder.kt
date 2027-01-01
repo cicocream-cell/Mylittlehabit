@@ -152,8 +152,13 @@ class HabitReminderReceiver : BroadcastReceiver() {
         val text = "Waktunya: $name"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("My Little Progress")
+            .setContentTitle(if (AlarmSettings.isAngry(context)) Pedas.TITLE else "My Little Progress")
             .setContentText(text)
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    if (AlarmSettings.isAngry(context)) text + "\n" + Pedas.line(false, habitKey) else text
+                )
+            )
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -161,8 +166,8 @@ class HabitReminderReceiver : BroadcastReceiver() {
         manager.notify(NOTIFICATION_ID_BASE + habitKey, notification)
     }
 
-    private companion object {
-        const val CHANNEL_ID = "habit_reminder"
+    companion object {
+        private const val CHANNEL_ID = "habit_reminder"
         const val NOTIFICATION_ID_BASE = 2000
     }
 }

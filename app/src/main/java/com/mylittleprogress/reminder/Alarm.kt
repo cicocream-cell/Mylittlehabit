@@ -12,6 +12,9 @@ import android.media.AudioAttributes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mylittleprogress.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 // Mode alarm: bunyi keras terus-menerus + layar penuh. Aktif secara bawaan.
 object AlarmSettings {
@@ -23,6 +26,13 @@ object AlarmSettings {
     fun setLoud(c: Context, value: Boolean) {
         prefs(c).edit().putBoolean("loud", value).apply()
     }
+
+    // Mode marah: emoji marah dan kata-kata pedas. Aktif secara bawaan.
+    fun isAngry(c: Context) = prefs(c).getBoolean("angry", true)
+
+    fun setAngry(c: Context, value: Boolean) {
+        prefs(c).edit().putBoolean("angry", value).apply()
+    }
 }
 
 object AlarmSupport {
@@ -32,6 +42,7 @@ object AlarmSupport {
     const val EXTRA_NOTIF_ID = "notif_id"
     const val EXTRA_TEXT = "text"
     const val EXTRA_CHANNEL = "channel"
+    const val EXTRA_SNOOZED = "snoozed"
     const val SNOOZE_MINUTES = 10
 
     const val CHANNEL_DAILY = "daily_alarm"
@@ -86,7 +97,10 @@ object AlarmSupport {
     private fun channelName(id: String) =
         if (id == CHANNEL_DAILY) "Alarm harian" else "Alarm kebiasaan"
 
-    fun show(context: Context, id: Int, text: String, bigText: String?, channelId: String) {
+    fun show(
+        context: Context, id: Int, text: String, bigText: String?, channelId: String,
+        snoozed: Boolean = false
+    ) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
 
@@ -119,13 +133,22 @@ object AlarmSupport {
                 .putExtra(EXTRA_NOTIF_ID, id)
                 .putExtra(EXTRA_TEXT, text)
                 .putExtra(EXTRA_CHANNEL, channelId)
+                .putExtra(EXTRA_SNOOZED, snoozed)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             FLAGS
         )
 
+        val angry = AlarmSettings.isAngry(context)
+        val pedas = if (angry) Pedas.line(snoozed, id) else null
+        val title = when {
+            !angry -> "My Little Progress"
+            snoozed -> Pedas.TITLE_SNOOZE
+            else -> Pedas.TITLE
+        }
+
         val builder = NotificationCompat.Builder(context, effectiveChannel)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("My Little Progress")
+            .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -134,12 +157,14 @@ object AlarmSupport {
             .setContentIntent(fullScreen)
             .setAutoCancel(true)
             .setTimeoutAfter(10 * 60 * 1000L)
-            .addAction(0, "Selesai", actionIntent(context, ACTION_STOP, id, text, channelId, 0))
+            .addAction(0, "Matikan", actionIntent(context, ACTION_STOP, id, text, channelId, 0))
             .addAction(
                 0, "Tunda $SNOOZE_MINUTES mnt",
                 actionIntent(context, ACTION_SNOOZE, id, text, channelId, 1)
             )
-        if (bigText != null) builder.setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+        val detail = if (pedas != null) text + "\n" + pedas else bigText
+        if (detail != null) builder.setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+        if (angry) builder.setColor(0xFFD32F2F.toInt())
 
         val notification = builder.build()
         // Bunyi diulang sampai notifikasi dimatikan (Selesai, Tunda, atau digeser).
@@ -173,7 +198,19 @@ class AlarmActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             AlarmSupport.ACTION_STOP -> AlarmSupport.stop(app, id)
             AlarmSupport.ACTION_SNOOZE -> AlarmSupport.snooze(app, id, text, channel)
-            AlarmSupport.ACTION_SHOW -> AlarmSupport.show(app, id, text, null, channel)
+            AlarmSupport.ACTION_SHOW -> {
+                // Tundaan tidak perlu berbunyi kalau habitnya sudah dicentang.
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        if (runCatching { Pedas.stillPending(app, id) }.getOrDefault(true)) {
+                            AlarmSupport.show(app, id, text, null, channel, snoozed = true)
+                        }
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
         }
     }
 }

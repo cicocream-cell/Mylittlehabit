@@ -6,6 +6,18 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -53,14 +65,44 @@ class AlarmActivity : ComponentActivity() {
         val text = intent.getStringExtra(AlarmSupport.EXTRA_TEXT) ?: ""
         val channel = intent.getStringExtra(AlarmSupport.EXTRA_CHANNEL) ?: AlarmSupport.CHANNEL_HABIT
 
+        val angry = AlarmSettings.isAngry(applicationContext)
+        val snoozed = intent.getBooleanExtra(AlarmSupport.EXTRA_SNOOZED, false)
+
         setContent {
             MyLittleProgressTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    val motion = rememberInfiniteTransition(label = "marah")
+                    val shake by motion.animateFloat(
+                        initialValue = -12f, targetValue = 12f,
+                        animationSpec = infiniteRepeatable(tween(110), RepeatMode.Reverse),
+                        label = "goyang"
+                    )
+                    val pulse by motion.animateFloat(
+                        initialValue = 0.08f, targetValue = 0.35f,
+                        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+                        label = "denyut"
+                    )
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(32.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(if (angry) Color(0xFFD32F2F).copy(alpha = pulse) else Color.Transparent)
+                            .verticalScroll(rememberScrollState())
+                            .padding(32.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        if (angry) {
+                            Text(
+                                if (snoozed) "\uD83E\uDD2C" else "\uD83D\uDE21",
+                                fontSize = 96.sp,
+                                modifier = Modifier.graphicsLayer {
+                                    rotationZ = shake
+                                    scaleX = 1f + pulse / 2
+                                    scaleY = 1f + pulse / 2
+                                }
+                            )
+                            Spacer(Modifier.height(24.dp))
+                        }
                         Text(
                             "My Little Progress",
                             style = MaterialTheme.typography.titleMedium
@@ -72,6 +114,14 @@ class AlarmActivity : ComponentActivity() {
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )
+                        if (angry) {
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                Pedas.line(snoozed, id),
+                                style = MaterialTheme.typography.titleLarge,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                         Spacer(Modifier.height(48.dp))
                         Button(
                             onClick = {
@@ -79,7 +129,7 @@ class AlarmActivity : ComponentActivity() {
                                 finish()
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Selesai") }
+                        ) { Text("Matikan") }
                         Spacer(Modifier.height(12.dp))
                         OutlinedButton(
                             onClick = {

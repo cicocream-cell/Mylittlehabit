@@ -137,9 +137,11 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("My Little Progress")
+            .setContentTitle(if (AlarmSettings.isAngry(context)) Pedas.TITLE else "My Little Progress")
             .setContentText(mainText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(fullText))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(
+                if (AlarmSettings.isAngry(context)) mainText + "\n" + Pedas.line(false, left) else fullText
+            ))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -147,8 +149,8 @@ class ReminderReceiver : BroadcastReceiver() {
         manager.notify(NOTIFICATION_ID, notification)
     }
 
-    private companion object {
-        const val CHANNEL_ID = "daily_reminder"
+    companion object {
+        private const val CHANNEL_ID = "daily_reminder"
         const val NOTIFICATION_ID = 1001
     }
 }
@@ -157,7 +159,9 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
-        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED &&
+            action != Intent.ACTION_TIME_CHANGED && action != Intent.ACTION_TIMEZONE_CHANGED
+        ) return
 
         val app = context.applicationContext
         if (ReminderSettings.isEnabled(app)) ReminderScheduler.schedule(app)
