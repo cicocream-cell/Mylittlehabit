@@ -21,11 +21,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun FloatingPill(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
         // Lebar mengecil bila pilihannya tidak muat di layar.
         val itemWidth = minOf(128.dp, (maxWidth - 8.dp) / labels.size)
         val x by animateDpAsState(itemWidth * selected, label = "pil")
-        Surface(shape = CircleShape, color = colors.surface, shadowElevation = 8.dp, tonalElevation = 3.dp) {
+        Surface(shape = CircleShape, color = colors.surface, shadowElevation = 3.dp, tonalElevation = 3.dp) {
             Box(Modifier.padding(4.dp)) {
                 Box(Modifier.offset(x = x).size(itemWidth, 44.dp).clip(CircleShape).background(colors.primary))
                 Row {

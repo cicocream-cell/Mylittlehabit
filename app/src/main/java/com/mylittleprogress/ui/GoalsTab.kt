@@ -372,49 +372,56 @@ private fun WishlistList(
         )
         Spacer(Modifier.height(6.dp))
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val gap = 4.dp
+            val gap = 6.dp
             val columns = if ((40.dp + gap) * wishes.size <= maxHeight) 1 else 2
             val rows = (wishes.size + columns - 1) / columns
             val rowHeight = ((maxHeight - gap * (rows - 1)) / rows).coerceIn(36.dp, 56.dp)
-            // Gulir hanya cadangan untuk daftar yang sangat panjang.
-            Row(
+            // Disusun per baris supaya kartu kiri dan kanan sama tinggi dan sejajar.
+            // Nomor tetap urut ke bawah. Gulir hanya cadangan untuk daftar yang sangat panjang.
+            Column(
                 Modifier.verticalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(gap)
+                verticalArrangement = Arrangement.spacedBy(gap)
             ) {
-                repeat(columns) { column ->
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
-                        for (i in column * rows until minOf((column + 1) * rows, wishes.size)) {
-                            val wish = wishes[i]
-                            var menu by remember { mutableStateOf(false) }
-                            var taps by remember { mutableIntStateOf(0) }
-                            Box {
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = rowHeight)
-                                        .tap3D(taps)
-                                        .clip(MaterialTheme.shapes.small)
-                                        .background(if (wish.done) colors.primaryContainer else colors.surface)
-                                        .combinedClickable(
-                                            onClick = { taps++; onToggle(i) },
-                                            onLongClickLabel = "Ubah atau hapus",
-                                            onLongClick = { menu = true }
+                repeat(rows) { row ->
+                    Row(
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(gap)
+                    ) {
+                        repeat(columns) { column ->
+                            val i = column * rows + row
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                if (i < wishes.size) {
+                                    val wish = wishes[i]
+                                    var menu by remember { mutableStateOf(false) }
+                                    var taps by remember { mutableIntStateOf(0) }
+                                    Row(
+                                        Modifier.fillMaxWidth().fillMaxHeight().heightIn(min = rowHeight)
+                                            .tap3D(taps)
+                                            .clip(MaterialTheme.shapes.small)
+                                            .background(if (wish.done) colors.primaryContainer else colors.surface)
+                                            .combinedClickable(
+                                                onClick = { taps++; onToggle(i) },
+                                                onLongClickLabel = "Ubah atau hapus",
+                                                onLongClick = { menu = true }
+                                            )
+                                            .semantics { stateDescription = if (wish.done) "Terwujud" else "Belum terwujud" }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("${i + 1}.", Modifier.width(24.dp), color = colors.primary, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            wish.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            textDecoration = if (wish.done) TextDecoration.LineThrough else null
                                         )
-                                        .semantics { stateDescription = if (wish.done) "Terwujud" else "Belum terwujud" }
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("${i + 1}.", Modifier.width(28.dp), color = colors.primary, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        wish.text,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        textDecoration = if (wish.done) TextDecoration.LineThrough else null
-                                    )
-                                }
-                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    DropdownMenuItem(text = { Text("Ubah") }, onClick = { menu = false; onEdit(i) })
-                                    DropdownMenuItem(
-                                        text = { Text("Hapus", color = colors.error) },
-                                        onClick = { menu = false; onDelete(i) }
-                                    )
+                                    }
+                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                        DropdownMenuItem(text = { Text("Ubah") }, onClick = { menu = false; onEdit(i) })
+                                        DropdownMenuItem(
+                                            text = { Text("Hapus", color = colors.error) },
+                                            onClick = { menu = false; onDelete(i) }
+                                        )
+                                    }
                                 }
                             }
                         }
