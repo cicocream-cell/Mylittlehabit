@@ -51,7 +51,8 @@ object ToneSettings {
     fun soundUri(c: Context): Uri? {
         val tone = selected(c)
         return if (tone != null) {
-            Uri.parse("android.resource://${c.packageName}/${tone.resId}")
+            // Pakai nama berkas: nomor resource bisa berubah tiap versi aplikasi.
+            Uri.parse("android.resource://${c.packageName}/raw/tone_${tone.id}")
         } else {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -64,6 +65,6 @@ object ToneSettings {
      */
     fun channelFor(c: Context, base: String): String {
         val tone = selected(c) ?: return base
-        return "${base}_${tone.id}"
+        return "${base}_${tone.id}_v2"
     }
 }
