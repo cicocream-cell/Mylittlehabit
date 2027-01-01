@@ -1,24 +1,29 @@
 package com.mylittleprogress.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -28,6 +33,13 @@ import androidx.compose.ui.window.DialogProperties
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
+import kotlinx.coroutines.delay
+
+private const val DURATION = 4200
+private val RibbonGold = Color(0xFFFFC83D)
+private val RibbonLight = Color(0xFFFFF3C4)
+private val RibbonDeep = Color(0xFFB87A00)
 
 /** Bagian waktu [from]..[to] dari animasi, dipetakan ke 0..1. */
 private fun part(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
@@ -39,18 +51,76 @@ private fun overshoot(x: Float): Float {
     return 1f + 2.7f * y * y * y + 1.7f * y * y
 }
 
-private fun DrawScope.face(color: Color, p1: Offset, p2: Offset, p3: Offset, p4: Offset) {
-    val path = Path().apply {
-        moveTo(p1.x, p1.y)
-        lineTo(p2.x, p2.y)
-        lineTo(p3.x, p3.y)
-        lineTo(p4.x, p4.y)
-        close()
-    }
-    drawPath(path, color)
+private fun quad(a: Offset, b: Offset, c: Offset, d: Offset) = Path().apply {
+    moveTo(a.x, a.y)
+    lineTo(b.x, b.y)
+    lineTo(c.x, c.y)
+    lineTo(d.x, d.y)
+    close()
 }
 
-/** Kotak hadiah 3D muncul, bergetar, terbuka, lalu mengeluarkan kartu liburan. */
+/** Titik 3D (x kanan, y bawah, z ke penonton) diputar [yaw] lalu diproyeksikan dengan perspektif. */
+private fun DrawScope.project(x: Float, y: Float, z: Float, yaw: Float, base: Offset): Offset {
+    val rx = x * cos(yaw) + z * sin(yaw)
+    val rz = -x * sin(yaw) + z * cos(yaw)
+    val camera = 620.dp.toPx()
+    val k = camera / (camera - rz)
+    return Offset(base.x + rx * k, base.y + (y + rz * 0.34f) * k)
+}
+
+private fun DrawScope.topPath(half: Float, y: Float, yaw: Float, base: Offset) = quad(
+    project(-half, y, -half, yaw, base),
+    project(half, y, -half, yaw, base),
+    project(half, y, half, yaw, base),
+    project(-half, y, half, yaw, base)
+)
+
+/** Sisi-sisi kotak yang menghadap penonton, lengkap dengan cahaya dan pita. */
+private fun DrawScope.sides(
+    half: Float, top: Float, bottom: Float, yaw: Float, base: Offset, color: Color, alpha: Float
+) {
+    for (side in 0 until 4) {
+        val phi = (side * PI / 2).toFloat()
+        if (cos(phi + yaw) <= 0.01f) continue
+        val light = cos(phi + yaw - 0.55f).coerceAtLeast(0f)
+        val shade = lerp(color, Color.Black, 0.6f * (1f - light))
+        fun at(u: Float, y: Float) = project(
+            (sin(phi) + cos(phi) * u) * half, y, (cos(phi) - sin(phi) * u) * half, yaw, base
+        )
+        val face = quad(at(-1f, top), at(1f, top), at(1f, bottom), at(-1f, bottom))
+        val from = at(0f, top)
+        val to = at(0f, bottom)
+        drawPath(
+            face,
+            Brush.linearGradient(
+                listOf(lerp(shade, Color.White, 0.22f * light), shade, lerp(shade, Color.Black, 0.35f)),
+                start = from,
+                end = to
+            ),
+            alpha = alpha
+        )
+        drawPath(
+            quad(at(-0.15f, top), at(0.15f, top), at(0.15f, bottom), at(-0.15f, bottom)),
+            Brush.linearGradient(
+                listOf(RibbonLight, RibbonGold, RibbonDeep),
+                start = at(-0.15f, top),
+                end = at(0.15f, bottom)
+            ),
+            alpha = alpha
+        )
+        drawLine(Color.White.copy(alpha = 0.35f * alpha * light), at(-1f, top), at(1f, top), 2.dp.toPx())
+    }
+}
+
+private fun DrawScope.sparkle(center: Offset, size: Float, color: Color) {
+    drawLine(color, center.copy(x = center.x - size), center.copy(x = center.x + size), size * 0.22f)
+    drawLine(color, center.copy(y = center.y - size), center.copy(y = center.y + size), size * 0.22f)
+    drawCircle(color, size * 0.25f, center)
+}
+
+private class Confetti(val angle: Float, val speed: Float, val spin: Float, val color: Color)
+
+/** Kotak hadiah 3D berputar, terbuka, lalu mengeluarkan tiket liburan. */
 @Composable
 internal fun GiftReveal(
     emoji: String,
@@ -60,169 +130,300 @@ internal fun GiftReveal(
     onDismiss: () -> Unit
 ) {
     val reduce = rememberReduceMotion()
+    val haptic = LocalHapticFeedback.current
     val time = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        if (reduce) time.snapTo(1f)
-        else time.animateTo(1f, tween(3200, easing = LinearEasing))
+    var round by remember { mutableIntStateOf(0) }
+    LaunchedEffect(round) {
+        if (reduce) {
+            time.snapTo(1f)
+        } else {
+            time.snapTo(0f)
+            time.animateTo(1f, tween(DURATION, easing = LinearEasing))
+        }
     }
-    val boxColor = if (gold) Color(0xFF9B1D3A) else Color(0xFF3F51B5)
-    val ribbon = Color(0xFFFFC83D)
-    val ribbonLight = Color(0xFFFFF0B8)
+    LaunchedEffect(round) {
+        if (!reduce) {
+            delay((DURATION * 0.5f).toLong())
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+    val loop: State<Float>? = if (reduce) null else rememberInfiniteTransition(label = "panggung")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "putar")
+
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    val tiltX by animateFloatAsState(dragX, spring(dampingRatio = 0.5f), label = "miringX")
+    val tiltY by animateFloatAsState(dragY, spring(dampingRatio = 0.5f), label = "miringY")
+
+    val boxColor = if (gold) Color(0xFFC0163F) else Color(0xFF2F55D4)
+    val glow = if (gold) Color(0xFFFFD66B) else Color(0xFF8FD0FF)
+    val confetti = remember {
+        val random = Random(7)
+        val colors = listOf(RibbonGold, RibbonLight, Color(0xFFFF5C8A), Color(0xFF5CE1E6), Color(0xFF9DFF8A))
+        List(110) {
+            Confetti(
+                angle = (-PI / 2 + (random.nextFloat() - 0.5f) * PI * 1.3).toFloat(),
+                speed = 0.45f + random.nextFloat() * 0.75f,
+                spin = 360f + random.nextFloat() * 1080f,
+                color = colors[it % colors.size]
+            )
+        }
+    }
+    val stars = remember {
+        val random = Random(21)
+        List(45) { Triple(random.nextFloat(), random.nextFloat(), random.nextFloat()) }
+    }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            Modifier.fillMaxWidth().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    listOf(
+                        if (gold) Color(0xFF4A1230) else Color(0xFF14285C),
+                        Color(0xFF0B0716)
+                    )
+                )
+            ),
+            contentAlignment = Alignment.Center
         ) {
-            Box(Modifier.fillMaxWidth().height(470.dp), contentAlignment = Alignment.TopCenter) {
-                // Cahaya, percikan, dan bagian dalam kotak.
-                Canvas(Modifier.fillMaxSize()) {
-                    val t = time.value
-                    val pop = overshoot(part(t, 0f, 0.25f))
-                    val open = easeOut(part(t, 0.45f, 0.65f))
-                    val mouth = Offset(center.x, 330.dp.toPx())
-                    if (open > 0f) {
-                        drawCircle(
+            Canvas(Modifier.fillMaxSize()) {
+                val l = loop?.value ?: 0f
+                stars.forEach { (x, y, seed) ->
+                    val twinkle = 0.5f + 0.5f * sin(2 * PI * (l * 4 + seed)).toFloat()
+                    sparkle(
+                        Offset(x * size.width, y * size.height),
+                        (2f + seed * 4f).dp.toPx(),
+                        glow.copy(alpha = 0.15f + 0.6f * twinkle)
+                    )
+                }
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(Modifier.fillMaxWidth().height(500.dp), contentAlignment = Alignment.TopCenter) {
+                    // Sinar, bayangan lantai, dan bagian dalam kotak.
+                    Canvas(Modifier.fillMaxSize()) {
+                        val t = time.value
+                        val l = loop?.value ?: 0f
+                        val pop = overshoot(part(t, 0f, 0.28f))
+                        val open = easeOut(part(t, 0.48f, 0.65f))
+                        val base = Offset(center.x, 430.dp.toPx())
+                        val mouth = Offset(center.x, 320.dp.toPx())
+                        val heart = Offset(center.x, 180.dp.toPx())
+                        if (open > 0f) {
+                            val radius = 420.dp.toPx()
+                            rotate(l * 360f, heart) {
+                                repeat(18) { i ->
+                                    val a = (2 * PI * i / 18).toFloat()
+                                    val b = a + 0.14f
+                                    val ray = Path().apply {
+                                        moveTo(heart.x, heart.y)
+                                        lineTo(heart.x + cos(a) * radius, heart.y + sin(a) * radius)
+                                        lineTo(heart.x + cos(b) * radius, heart.y + sin(b) * radius)
+                                        close()
+                                    }
+                                    drawPath(
+                                        ray,
+                                        Brush.radialGradient(
+                                            listOf(glow.copy(alpha = 0.38f * open), Color.Transparent),
+                                            center = heart,
+                                            radius = radius
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        drawOval(
                             Brush.radialGradient(
-                                listOf(ribbonLight.copy(alpha = 0.8f * open), Color.Transparent),
-                                center = mouth,
-                                radius = 200.dp.toPx()
+                                listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent),
+                                center = Offset(base.x, base.y + 30.dp.toPx()),
+                                radius = 150.dp.toPx()
                             ),
-                            radius = 200.dp.toPx(),
-                            center = mouth
+                            topLeft = Offset(base.x - 150.dp.toPx(), base.y),
+                            size = Size(300.dp.toPx(), 70.dp.toPx())
                         )
-                    }
-                    val burst = part(t, 0.55f, 1f)
-                    if (burst > 0f && burst < 1f) {
-                        repeat(40) { i ->
-                            val angle = (2 * PI * i / 40).toFloat()
-                            val reach = 190.dp.toPx() * easeOut(burst) * (0.5f + 0.17f * (i % 4))
-                            drawCircle(
-                                (if (i % 3 == 0) ribbonLight else ribbon).copy(alpha = 1f - burst),
-                                radius = (2 + i % 3).dp.toPx(),
-                                center = Offset(
-                                    mouth.x + cos(angle) * reach,
-                                    mouth.y + sin(angle) * reach - 70.dp.toPx() * burst
+                        val half = 82.dp.toPx() * pop
+                        val yaw = boxYaw(t, l)
+                        if (half > 0f) {
+                            drawPath(
+                                topPath(half, -110.dp.toPx() * pop, yaw, base),
+                                Brush.radialGradient(
+                                    listOf(lerp(Color(0xFF22060F), RibbonLight, open), Color(0xFF22060F)),
+                                    center = mouth,
+                                    radius = 130.dp.toPx()
                                 )
                             )
                         }
                     }
-                    val w = 100.dp.toPx() * pop
-                    val d = 26.dp.toPx() * pop
-                    face(
-                        Color(0xFF2A0A14),
-                        Offset(center.x - w, mouth.y),
-                        Offset(center.x - w + d, mouth.y - d),
-                        Offset(center.x + w + d, mouth.y - d),
-                        Offset(center.x + w, mouth.y)
-                    )
-                }
 
-                // Kartu liburan keluar dari kotak sambil berputar.
-                val out = part(time.value, 0.58f, 0.95f)
-                if (out > 0f) {
-                    Column(
-                        Modifier
-                            .padding(top = 20.dp)
-                            .width(240.dp)
-                            .height(270.dp)
-                            .graphicsLayer {
-                                val p = easeOut(part(time.value, 0.58f, 0.95f))
-                                translationY = 240.dp.toPx() * (1f - p)
-                                scaleX = 0.35f + 0.65f * p
-                                scaleY = 0.35f + 0.65f * p
-                                rotationY = 360f * p
-                                rotationX = 18f * sin(PI * p).toFloat()
-                                cameraDistance = 16f * density
-                                shadowElevation = 24.dp.toPx()
-                                shape = RoundedCornerShape(24.dp)
-                                clip = true
-                            }
-                            .background(
-                                Brush.linearGradient(
-                                    if (gold) listOf(Color(0xFFFFF6D5), Color(0xFFFFD569), Color(0xFFE5A50A))
-                                    else listOf(Color(0xFFE8F4FF), Color(0xFF9FD2FF))
+                    // Tiket liburan.
+                    val shown by remember { derivedStateOf { time.value > 0.58f } }
+                    if (shown) {
+                        Column(
+                            Modifier
+                                .padding(top = 30.dp)
+                                .width(260.dp)
+                                .height(290.dp)
+                                .pointerInput(Unit) {
+                                    detectDragGestures(
+                                        onDragEnd = { dragX = 0f; dragY = 0f },
+                                        onDragCancel = { dragX = 0f; dragY = 0f }
+                                    ) { change, amount ->
+                                        change.consume()
+                                        dragY = (dragY + amount.x * 0.15f).coerceIn(-35f, 35f)
+                                        dragX = (dragX - amount.y * 0.15f).coerceIn(-25f, 25f)
+                                    }
+                                }
+                                .graphicsLayer {
+                                    val p = easeOut(part(time.value, 0.58f, 0.92f))
+                                    val l = loop?.value ?: 0f
+                                    val bob = sin(2 * PI * l * 3).toFloat()
+                                    translationY = 215.dp.toPx() * (1f - p) + 7.dp.toPx() * bob * p
+                                    scaleX = 0.3f + 0.7f * p
+                                    scaleY = 0.3f + 0.7f * p
+                                    rotationY = 720f * p + tiltY + 9f * sin(2 * PI * l * 2).toFloat() * p
+                                    rotationX = 22f * sin(PI * p).toFloat() + tiltX
+                                    cameraDistance = 14f * density
+                                    shadowElevation = 30.dp.toPx()
+                                    shape = RoundedCornerShape(28.dp)
+                                    clip = true
+                                }
+                                .background(
+                                    Brush.linearGradient(
+                                        if (gold) listOf(
+                                            Color(0xFFFFF8DC), Color(0xFFFFD766), Color(0xFFC98A00), Color(0xFFFFE9A3)
+                                        )
+                                        else listOf(
+                                            Color(0xFFF0F8FF), Color(0xFFA8D8FF), Color(0xFF5B9BE8), Color(0xFFD4ECFF)
+                                        )
+                                    )
                                 )
+                                .drawWithContent {
+                                    drawContent()
+                                    val l = loop?.value ?: 0f
+                                    val x = size.width * (((l * 3) % 1f) * 3f - 1f) + tiltY * 6f
+                                    drawRect(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                Color.Transparent,
+                                                Color(0x55FF9DE2),
+                                                Color(0x88FFFFFF),
+                                                Color(0x558DF3FF),
+                                                Color.Transparent
+                                            ),
+                                            start = Offset(x, 0f),
+                                            end = Offset(x + size.width * 0.7f, size.height * 0.6f)
+                                        )
+                                    )
+                                }
+                                .padding(10.dp)
+                                .border(2.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(20.dp))
+                                .padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            val ink = Color(0xFF241800)
+                            Text("TIKET LIBURAN", color = ink, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
+                            Text(emoji, fontSize = 72.sp)
+                            Text(
+                                title,
+                                color = ink,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center
                             )
-                            .border(3.dp, Color.White, RoundedCornerShape(24.dp))
-                            .padding(18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        val ink = Color(0xFF2B1D00)
-                        Text("TIKET LIBURAN", color = ink, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                        Text(emoji, fontSize = 64.sp)
-                        Text(
-                            title,
-                            color = ink,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(label, color = ink, style = MaterialTheme.typography.labelMedium)
+                            Spacer(Modifier.height(8.dp))
+                            Text(label, color = ink, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+
+                    // Badan kotak, tutup, dan confetti (di depan tiket).
+                    Canvas(Modifier.fillMaxSize()) {
+                        val t = time.value
+                        val l = loop?.value ?: 0f
+                        val pop = overshoot(part(t, 0f, 0.28f))
+                        val open = easeOut(part(t, 0.48f, 0.68f))
+                        val base = Offset(center.x, 430.dp.toPx())
+                        val half = 82.dp.toPx() * pop
+                        val height = 110.dp.toPx() * pop
+                        val yaw = boxYaw(t, l)
+                        if (half > 0f) {
+                            sides(half, -height, 0f, yaw, base, boxColor, 1f)
+                        }
+                        val fade = 1f - part(t, 0.6f, 0.74f)
+                        if (half > 0f && fade > 0f) {
+                            val lid = Offset(base.x - 110.dp.toPx() * open, base.y - 190.dp.toPx() * open)
+                            rotate(-75f * open, Offset(lid.x, lid.y - height)) {
+                                val top = -height - 30.dp.toPx() * pop
+                                val wide = half * 1.1f
+                                sides(wide, top, -height, yaw, lid, boxColor, fade)
+                                drawPath(
+                                    topPath(wide, top, yaw, lid),
+                                    lerp(boxColor, Color.White, 0.18f),
+                                    alpha = fade
+                                )
+                                val knot = project(0f, top, 0f, yaw, lid)
+                                val r = 22.dp.toPx() * pop
+                                listOf(-1f, 1f).forEach { dir ->
+                                    drawOval(
+                                        Brush.linearGradient(
+                                            listOf(RibbonLight, RibbonGold, RibbonDeep),
+                                            start = Offset(knot.x, knot.y - r),
+                                            end = Offset(knot.x + dir * r * 2, knot.y)
+                                        ),
+                                        topLeft = Offset(knot.x + dir * r - r, knot.y - r),
+                                        size = Size(r * 2, r * 1.2f),
+                                        alpha = fade
+                                    )
+                                }
+                                drawCircle(RibbonDeep.copy(alpha = fade), r * 0.4f, Offset(knot.x, knot.y - r * 0.4f))
+                            }
+                        }
+                        val burst = part(t, 0.5f, 1f)
+                        if (burst > 0f && burst < 1f) {
+                            val mouth = Offset(center.x, 320.dp.toPx())
+                            drawCircle(
+                                glow.copy(alpha = (1f - burst) * 0.8f),
+                                radius = 260.dp.toPx() * easeOut(burst),
+                                center = mouth,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx() * (1f - burst))
+                            )
+                            confetti.forEachIndexed { i, piece ->
+                                val reach = 380.dp.toPx() * piece.speed * easeOut(burst)
+                                val p = Offset(
+                                    mouth.x + cos(piece.angle) * reach * 0.8f,
+                                    mouth.y + sin(piece.angle) * reach + 420.dp.toPx() * burst * burst
+                                )
+                                val alpha = 1f - part(burst, 0.7f, 1f)
+                                val flip = cos(burst * piece.spin * 0.02f + i)
+                                rotate(piece.spin * burst, p) {
+                                    drawRect(
+                                        piece.color.copy(alpha = alpha),
+                                        Offset(p.x - 5.dp.toPx(), p.y - 3.dp.toPx() * flip),
+                                        Size(10.dp.toPx(), 6.dp.toPx() * flip)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-
-                // Badan dan tutup kotak (di depan kartu).
-                Canvas(Modifier.fillMaxSize()) {
-                    val t = time.value
-                    val pop = overshoot(part(t, 0f, 0.25f))
-                    val shake = part(t, 0.25f, 0.45f)
-                    val open = easeOut(part(t, 0.45f, 0.65f))
-                    val x = center.x + sin(shake * PI * 8).toFloat() * 7.dp.toPx() * (1f - shake)
-                    val top = 330.dp.toPx()
-                    val w = 100.dp.toPx() * pop
-                    val h = 115.dp.toPx() * pop
-                    val d = 26.dp.toPx() * pop
-
-                    face(
-                        boxColor,
-                        Offset(x - w, top), Offset(x + w, top),
-                        Offset(x + w, top + h), Offset(x - w, top + h)
-                    )
-                    face(
-                        lerpDark(boxColor),
-                        Offset(x + w, top), Offset(x + w + d, top - d),
-                        Offset(x + w + d, top + h - d), Offset(x + w, top + h)
-                    )
-                    drawRect(ribbon, Offset(x - w * 0.14f, top), Size(w * 0.28f, h))
-
-                    // Tutup terangkat ke atas lalu menghilang ke samping.
-                    val alpha = 1f - part(t, 0.55f, 0.7f)
-                    if (alpha > 0f) {
-                        val lx = x - 90.dp.toPx() * open
-                        val ly = top - 130.dp.toPx() * open
-                        val lw = w * 1.08f
-                        val lh = 26.dp.toPx() * pop
-                        val tilt = 45.dp.toPx() * open
-                        face(
-                            boxColor.copy(alpha = alpha),
-                            Offset(lx - lw, ly - lh + tilt), Offset(lx + lw, ly - lh - tilt),
-                            Offset(lx + lw, ly - tilt), Offset(lx - lw, ly + tilt)
-                        )
-                        face(
-                            lerpLight(boxColor).copy(alpha = alpha),
-                            Offset(lx - lw, ly - lh + tilt), Offset(lx - lw + d, ly - lh - d + tilt),
-                            Offset(lx + lw + d, ly - lh - d - tilt), Offset(lx + lw, ly - lh - tilt)
-                        )
-                        face(
-                            ribbon.copy(alpha = alpha),
-                            Offset(lx - lw * 0.14f, ly - lh + tilt * 0.14f),
-                            Offset(lx + lw * 0.14f, ly - lh - tilt * 0.14f),
-                            Offset(lx + lw * 0.14f, ly - tilt * 0.14f),
-                            Offset(lx - lw * 0.14f, ly + tilt * 0.14f)
-                        )
-                        drawCircle(ribbonLight.copy(alpha = alpha), 14.dp.toPx() * pop, Offset(lx - 14.dp.toPx(), ly - lh - d))
-                        drawCircle(ribbon.copy(alpha = alpha), 14.dp.toPx() * pop, Offset(lx + 14.dp.toPx(), ly - lh - d))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!reduce) {
+                        FilledTonalButton(onClick = { round++ }) { Text("Putar ulang") }
                     }
+                    Button(onClick = onDismiss) { Text("Tutup") }
                 }
             }
-            Button(onClick = onDismiss) { Text("Tutup") }
         }
     }
 }
 
-private fun lerpDark(c: Color) = androidx.compose.ui.graphics.lerp(c, Color.Black, 0.35f)
-
-private fun lerpLight(c: Color) = androidx.compose.ui.graphics.lerp(c, Color.White, 0.2f)
+/** Kotak berputar masuk, bergetar sebelum terbuka, lalu berayun pelan. */
+private fun boxYaw(t: Float, loop: Float): Float {
+    val spin = (1f - easeOut(part(t, 0f, 0.32f))) * (4 * PI).toFloat()
+    val shake = part(t, 0.3f, 0.48f)
+    val wobble = sin(shake * PI * 10).toFloat() * 0.16f * sin(shake * PI).toFloat()
+    val sway = sin(2 * PI * loop * 2).toFloat() * 0.12f
+    return 0.62f + spin + wobble + sway
+}
