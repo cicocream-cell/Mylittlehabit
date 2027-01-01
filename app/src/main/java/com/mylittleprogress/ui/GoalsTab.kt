@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -197,6 +198,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                 crossed = goal.done,
                 highlight = goal.done,
                 grand = tab == 1,
+                clean = tab == 0,
                 onClick = { saveItems(key, itemsOf(key).mapIndexed { j, g -> if (i == j) g.copy(done = !g.done) else g }) },
                 onEdit = { editing = key to i },
                 onDelete = { saveItems(key, itemsOf(key).filterIndexed { j, _ -> i != j }) }
@@ -482,20 +484,46 @@ private fun ItemCard(
     highlight: Boolean = false,
     actionLabel: String? = null,
     grand: Boolean = false,
-    glow: Boolean = false
+    glow: Boolean = false,
+    clean: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     var taps by remember { mutableIntStateOf(0) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val effect = if (grand) Modifier.grand3D(taps, glow) else Modifier.tap3D(taps)
+    val context = LocalContext.current
+    // Satu sapuan cahaya lembut setiap kali target bulanan baru dicentang.
+    val shine = remember { Animatable(0f) }
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(taps) {
+        shine.snapTo(0f)
+        if (clean && taps > 0 && crossed && !reduceMotion) shine.animateTo(1f, tween(750))
+    }
     fun press() {
         taps++
+        if (clean) com.mylittleprogress.ui.Sfx.tick(context, !crossed)
         if (grand) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         onClick()
     }
     Card(
-        modifier = Modifier.fillMaxWidth().flipIn(1).then(effect).animateContentSize(),
+        modifier = Modifier.fillMaxWidth().flipIn(1).then(effect)
+            .drawWithContent {
+                drawContent()
+                val p = shine.value
+                if (p > 0f && p < 1f) {
+                    val x = -size.width * 0.4f + 1.8f * size.width * p
+                    drawRoundRect(
+                        Brush.linearGradient(
+                            listOf(Color.Transparent, colors.primary.copy(alpha = 0.22f), Color.Transparent),
+                            start = androidx.compose.ui.geometry.Offset(x, 0f),
+                            end = androidx.compose.ui.geometry.Offset(x + size.width * 0.4f, 0f)
+                        ),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx())
+                    )
+                }
+            }
+            .animateContentSize(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = if (highlight) colors.primaryContainer else colors.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
