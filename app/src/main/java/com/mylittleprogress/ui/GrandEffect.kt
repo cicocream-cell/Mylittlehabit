@@ -1,99 +1,103 @@
 package com.mylittleprogress.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-private val Gold = Color(0xFFFFC83D)
-private val GoldLight = Color(0xFFFFF0B8)
-private val GoldDeep = Color(0xFFC98A00)
+private val Champagne = Color(0xFFE9C46A)
+private val Ivory = Color(0xFFFFF4D6)
 
 /**
- * Efek mewah untuk target dan hadiah tahunan: putaran 3D penuh, bingkai emas,
- * kilau menyapu, dan percikan bintang. [glow] = hadiah sudah terbuka.
+ * Efek ketuk target dan hadiah tahunan: tekan halus 3D, satu sapuan cahaya,
+ * dan garis emas tipis. [glow] = hadiah sudah terbuka.
  */
 @Composable
 internal fun Modifier.grand3D(taps: Int, glow: Boolean): Modifier {
     val reduce = rememberReduceMotion()
-    val burst = remember { Animatable(0f) }
-    LaunchedEffect(taps, glow) {
-        if (!reduce && (taps > 0 || glow)) {
-            burst.snapTo(0f)
-            burst.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
+    val context = LocalContext.current
+    val press = remember { Animatable(0f) }
+    val shine = remember { Animatable(0f) }
+    LaunchedEffect(taps) {
+        if (taps > 0 && !reduce) {
+            press.animateTo(1f, tween(90))
+            press.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 260f))
         }
+    }
+    LaunchedEffect(taps) {
+        if (taps > 0 && !reduce) {
+            shine.snapTo(0f)
+            shine.animateTo(1f, tween(1000, easing = FastOutSlowInEasing))
+        }
+    }
+    LaunchedEffect(taps) {
+        if (taps > 0) Sfx.play(context, withContext(Dispatchers.Default) { Sfx.chime })
     }
     val phase = if (glow && !reduce) {
         rememberInfiniteTransition(label = "kilau").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)),
+            animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing)),
             label = "kilau"
         )
     } else null
 
     return graphicsLayer {
-        val t = burst.value
-        val wave = sin(PI * t).toFloat()
-        val float = phase?.let { sin(2 * PI * it.value).toFloat() } ?: 0f
-        rotationY = 360f * t + 4f * float
-        rotationX = 14f * wave
-        scaleX = 1f + 0.07f * wave
-        scaleY = 1f + 0.07f * wave
-        cameraDistance = 16f * density
+        val p = press.value
+        scaleX = 1f - 0.035f * p
+        scaleY = 1f - 0.035f * p
+        rotationX = 7f * p
+        cameraDistance = 18f * density
     }.drawWithContent {
         drawContent()
-        val t = burst.value
+        val t = shine.value
         val running = t > 0f && t < 1f
+        val fade = if (running) sin(PI * t).toFloat() else 0f
         val corner = CornerRadius(16.dp.toPx())
-        if (glow || running) {
+        val line = if (glow) 1f else fade
+        if (line > 0f) {
             drawRoundRect(
-                Brush.linearGradient(listOf(GoldDeep, GoldLight, Gold, GoldDeep)),
+                Brush.linearGradient(listOf(Champagne, Ivory, Champagne)),
                 cornerRadius = corner,
-                style = Stroke(2.5.dp.toPx())
+                style = Stroke(1.25.dp.toPx()),
+                alpha = line
             )
         }
-        val sweep = if (running) t else phase?.value
+        if (fade > 0f) {
+            val spread = 7.dp.toPx() * t
+            drawRoundRect(
+                Champagne.copy(alpha = 0.45f * (1f - t)),
+                topLeft = Offset(-spread, -spread),
+                size = Size(size.width + 2 * spread, size.height + 2 * spread),
+                cornerRadius = CornerRadius(16.dp.toPx() + spread),
+                style = Stroke(1.dp.toPx())
+            )
+        }
+        // Sapuan hanya di paruh pertama siklus agar ada jeda.
+        val sweep = if (running) t else phase?.value?.times(2f)?.takeIf { it < 1f }
         if (sweep != null) {
-            val x = -size.width + 3f * size.width * sweep
+            val x = -size.width * 0.5f + 2f * size.width * sweep
             drawRoundRect(
                 Brush.linearGradient(
-                    listOf(Color.Transparent, GoldLight.copy(alpha = 0.45f), Color.Transparent),
+                    listOf(Color.Transparent, Ivory.copy(alpha = 0.32f), Color.Transparent),
                     start = Offset(x, 0f),
-                    end = Offset(x + size.width * 0.4f, size.height)
+                    end = Offset(x + size.width * 0.35f, size.height * 0.5f)
                 ),
                 cornerRadius = corner
             )
-        }
-        if (running) {
-            repeat(32) { i ->
-                val angle = (2 * PI * i / 32).toFloat()
-                val reach = size.width * 0.55f * t * (0.55f + 0.15f * (i % 4))
-                val p = Offset(
-                    center.x + cos(angle) * reach,
-                    center.y + sin(angle) * reach * 0.6f + 36.dp.toPx() * t * t
-                )
-                val s = (3 + i % 3 * 2).dp.toPx() * (1f - t * 0.5f)
-                val color = (if (i % 3 == 0) GoldDeep else Gold).copy(alpha = 1f - t)
-                drawLine(color, p.copy(x = p.x - s), p.copy(x = p.x + s), 2.dp.toPx())
-                drawLine(color, p.copy(y = p.y - s), p.copy(y = p.y + s), 2.dp.toPx())
-            }
         }
     }
 }

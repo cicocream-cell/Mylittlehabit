@@ -559,16 +559,15 @@ private fun Modifier.tap3D(taps: Int): Modifier {
             press.animateTo(1f, tween(110))
             press.animateTo(
                 0f,
-                androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 300f)
+                androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 300f)
             )
         }
     }
     return graphicsLayer {
         val p = press.value
-        rotationX = 24f * p
-        rotationY = -8f * p
-        scaleX = 1f - 0.06f * p
-        scaleY = 1f - 0.06f * p
+        rotationX = 8f * p
+        scaleX = 1f - 0.035f * p
+        scaleY = 1f - 0.035f * p
         cameraDistance = 10f * density
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,7 +35,9 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private const val DURATION = 4200
 private val RibbonGold = Color(0xFFFFC83D)
@@ -133,6 +136,11 @@ internal fun GiftReveal(
     val haptic = LocalHapticFeedback.current
     val time = remember { Animatable(0f) }
     var round by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    var sound by remember { mutableStateOf(Sfx.enabled(context)) }
+    LaunchedEffect(round, sound) {
+        if (sound) Sfx.play(context, withContext(Dispatchers.Default) { Sfx.fanfare })
+    }
     LaunchedEffect(round) {
         if (reduce) {
             time.snapTo(1f)
@@ -155,7 +163,7 @@ internal fun GiftReveal(
     val tiltX by animateFloatAsState(dragX, spring(dampingRatio = 0.5f), label = "miringX")
     val tiltY by animateFloatAsState(dragY, spring(dampingRatio = 0.5f), label = "miringY")
 
-    val boxColor = if (gold) Color(0xFFC0163F) else Color(0xFF2F55D4)
+    val boxColor = if (gold) Color(0xFF26222E) else Color(0xFF1B2F6B)
     val glow = if (gold) Color(0xFFFFD66B) else Color(0xFF8FD0FF)
     val confetti = remember {
         val random = Random(7)
@@ -171,7 +179,7 @@ internal fun GiftReveal(
     }
     val stars = remember {
         val random = Random(21)
-        List(45) { Triple(random.nextFloat(), random.nextFloat(), random.nextFloat()) }
+        List(24) { Triple(random.nextFloat(), random.nextFloat(), random.nextFloat()) }
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -179,8 +187,8 @@ internal fun GiftReveal(
             Modifier.fillMaxSize().background(
                 Brush.radialGradient(
                     listOf(
-                        if (gold) Color(0xFF4A1230) else Color(0xFF14285C),
-                        Color(0xFF0B0716)
+                        if (gold) Color(0xFF2A2118) else Color(0xFF101C3D),
+                        Color(0xFF050507)
                     )
                 )
             ),
@@ -201,6 +209,18 @@ internal fun GiftReveal(
                 Modifier.fillMaxWidth().padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Text(
+                    "SELAMAT",
+                    color = glow,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = 10.sp,
+                    modifier = Modifier.graphicsLayer {
+                        val p = easeOut(part(time.value, 0.7f, 0.9f))
+                        alpha = p
+                        translationY = 16.dp.toPx() * (1f - p)
+                    }
+                )
                 Box(Modifier.fillMaxWidth().height(500.dp), contentAlignment = Alignment.TopCenter) {
                     // Sinar, bayangan lantai, dan bagian dalam kotak.
                     Canvas(Modifier.fillMaxSize()) {
@@ -214,8 +234,8 @@ internal fun GiftReveal(
                         if (open > 0f) {
                             val radius = 420.dp.toPx()
                             rotate(l * 360f, heart) {
-                                repeat(18) { i ->
-                                    val a = (2 * PI * i / 18).toFloat()
+                                repeat(12) { i ->
+                                    val a = (2 * PI * i / 12).toFloat()
                                     val b = a + 0.14f
                                     val ray = Path().apply {
                                         moveTo(heart.x, heart.y)
@@ -226,7 +246,7 @@ internal fun GiftReveal(
                                     drawPath(
                                         ray,
                                         Brush.radialGradient(
-                                            listOf(glow.copy(alpha = 0.38f * open), Color.Transparent),
+                                            listOf(glow.copy(alpha = 0.22f * open), Color.Transparent),
                                             center = heart,
                                             radius = radius
                                         )
@@ -291,12 +311,8 @@ internal fun GiftReveal(
                                 }
                                 .background(
                                     Brush.linearGradient(
-                                        if (gold) listOf(
-                                            Color(0xFFFFF8DC), Color(0xFFFFD766), Color(0xFFC98A00), Color(0xFFFFE9A3)
-                                        )
-                                        else listOf(
-                                            Color(0xFFF0F8FF), Color(0xFFA8D8FF), Color(0xFF5B9BE8), Color(0xFFD4ECFF)
-                                        )
+                                        if (gold) listOf(Color(0xFF35302A), Color(0xFF15130F), Color(0xFF29241B))
+                                        else listOf(Color(0xFF24417F), Color(0xFF0D1736), Color(0xFF1B3266))
                                     )
                                 )
                                 .drawWithContent {
@@ -307,9 +323,9 @@ internal fun GiftReveal(
                                         Brush.linearGradient(
                                             listOf(
                                                 Color.Transparent,
-                                                Color(0x55FF9DE2),
-                                                Color(0x88FFFFFF),
-                                                Color(0x558DF3FF),
+                                                Color(0x14FFFFFF),
+                                                Color(0x3DFFF4D6),
+                                                Color(0x14FFFFFF),
                                                 Color.Transparent
                                             ),
                                             start = Offset(x, 0f),
@@ -317,24 +333,65 @@ internal fun GiftReveal(
                                         )
                                     )
                                 }
-                                .padding(10.dp)
-                                .border(2.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(20.dp))
-                                .padding(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                .border(
+                                    1.dp,
+                                    Brush.linearGradient(listOf(glow, Color.Transparent, glow)),
+                                    RoundedCornerShape(28.dp)
+                                )
+                                .padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            val ink = Color(0xFF241800)
-                            Text("TIKET LIBURAN", color = ink, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
-                            Text(emoji, fontSize = 72.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("BOARDING PASS", color = glow, fontSize = 11.sp, letterSpacing = 3.sp)
+                                Text("\u2708", color = glow, fontSize = 14.sp)
+                            }
+                            Column(
+                                Modifier.weight(1f).fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(emoji, fontSize = 52.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    title,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            // Garis sobekan tiket.
+                            Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+                                var x = 0f
+                                while (x < size.width) {
+                                    drawLine(
+                                        glow.copy(alpha = 0.5f),
+                                        Offset(x, center.y),
+                                        Offset(x + 6.dp.toPx(), center.y),
+                                        1.dp.toPx()
+                                    )
+                                    x += 11.dp.toPx()
+                                }
+                                val notch = Color(0xFF050507)
+                                drawCircle(notch, 11.dp.toPx(), Offset(-22.dp.toPx(), center.y))
+                                drawCircle(notch, 11.dp.toPx(), Offset(size.width + 22.dp.toPx(), center.y))
+                            }
                             Text(
-                                title,
-                                color = ink,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                textAlign = TextAlign.Center
+                                label.uppercase(),
+                                color = Color.White.copy(alpha = 0.75f),
+                                fontSize = 11.sp,
+                                letterSpacing = 2.sp
                             )
                             Spacer(Modifier.height(8.dp))
-                            Text(label, color = ink, style = MaterialTheme.typography.labelLarge)
+                            Canvas(Modifier.fillMaxWidth(0.8f).height(26.dp)) {
+                                val bars = Random(title.hashCode())
+                                var x = 0f
+                                while (x < size.width) {
+                                    val width = (1 + bars.nextInt(3)).dp.toPx()
+                                    drawRect(glow, Offset(x, 0f), Size(width, size.height))
+                                    x += width + (2 + bars.nextInt(2)).dp.toPx()
+                                }
+                            }
                         }
                     }
 
@@ -412,6 +469,10 @@ internal fun GiftReveal(
                     if (!reduce) {
                         FilledTonalButton(onClick = { round++ }) { Text("Putar ulang") }
                     }
+                    FilledTonalButton(onClick = {
+                        sound = !sound
+                        Sfx.setEnabled(context, sound)
+                    }) { Text(if (sound) "\uD83D\uDD0A" else "\uD83D\uDD07") }
                     Button(onClick = onDismiss) { Text("Tutup") }
                 }
             }
