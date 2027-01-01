@@ -311,8 +311,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
                 combine(
                     dao.observeHabitInfos(),
                     dao.observeCompletionsBetween(start.toString(), end.toString()),
-                    snapshotFlow { HabitArchiveStore.archivedIds }
-                ) { habits, completions, archived ->
+                    snapshotFlow { HabitArchiveStore.archivedIds },
+                    StreakFreezeStore.changes
+                ) { habits, completions, archived, _ ->
                     buildProgress(p, o, todayDate, start, end, habits.filter { it.id !in archived }, completions)
                 }
             }
@@ -360,6 +361,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             .mapValues { entry -> entry.value.map { it.date }.toSet() }
 
         val last = if (end.isAfter(t)) t else end
+        val frozen = StreakFreezeStore.allDates(getApplication<Application>())
         val length = (ChronoUnit.DAYS.between(start, end) + 1).toInt()
 
         // Per hari: hanya kebiasaan yang sudah dibuat dan terjadwal pada hari itu.
@@ -368,7 +370,9 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             val key = d.toString()
             val due = habits.filter { h ->
                 val created = createdOf[h.id] ?: d
-                !created.isAfter(d) && isScheduledOn(h.daysMask, d)
+                // Hari istirahat hanya dihitung untuk kebiasaan yang tetap dikerjakan.
+                !created.isAfter(d) && isScheduledOn(h.daysMask, d) &&
+                    (key !in frozen || doneDates[h.id]?.contains(key) == true)
             }
             val done = due.count { h -> doneDates[h.id]?.contains(key) == true }
             DayCell(
@@ -388,7 +392,7 @@ class HabitViewModel(app: Application) : AndroidViewModel(app) {
             var days = 0
             var d = from
             while (!d.isAfter(last)) {
-                if (isScheduledOn(h.daysMask, d)) {
+                if (isScheduledOn(h.daysMask, d) && (d.toString() !in frozen || d.toString() in set)) {
                     elapsed++
                     if (d.toString() in set) days++
                 }

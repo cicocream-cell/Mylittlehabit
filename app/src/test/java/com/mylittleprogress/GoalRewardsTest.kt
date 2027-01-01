@@ -30,6 +30,14 @@ class GoalRewardsTest {
     }
 
     @Test
+    fun hariIstirahatTidakMenurunkanPersentase() {
+        val rest = setOf(january.atDay(30).toString(), january.atDay(31).toString())
+        val s = monthScore(january, today, listOf(habit(january.atDay(1))), days(1..29), ZoneOffset.UTC, rest)
+        assertEquals(29, s.possible)
+        assertEquals(100, s.percent)
+    }
+
+    @Test
     fun dibawahBatasTidakMembukaHadiah() {
         assertFalse(score(january.atDay(1), 1..24).qualifies)
     }

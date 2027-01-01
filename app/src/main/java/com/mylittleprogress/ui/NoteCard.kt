@@ -45,7 +45,7 @@ fun NoteCard(modifier: Modifier = Modifier) {
     val savedText = notes[date] ?: ""
     var showAll by rememberSaveable { mutableStateOf(false) }
     val older = notes.entries
-        .filter { it.key != date }
+        .filter { it.key != date && runCatching { LocalDate.parse(it.key) }.isSuccess }
         .sortedByDescending { it.key }
         .map { Pair(it.key, it.value) }
 

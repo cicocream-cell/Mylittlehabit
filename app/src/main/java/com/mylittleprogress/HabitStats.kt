@@ -19,7 +19,8 @@ object HabitStats {
         start: LocalDate,
         end: LocalDate,
         habits: List<HabitInfo>,
-        done: Set<HabitDate>
+        done: Set<HabitDate>,
+        frozen: Set<String> = emptySet()
     ): Int? {
         var due = 0
         var checked = 0
@@ -29,7 +30,8 @@ object HabitStats {
                 .toLocalDate()
             var d = if (created.isAfter(start)) created else start
             while (!d.isAfter(end)) {
-                if (isScheduledOn(h.daysMask, d)) {
+                val rest = d.toString() in frozen && HabitDate(h.id, d.toString()) !in done
+                if (isScheduledOn(h.daysMask, d) && !rest) {
                     due++
                     if (HabitDate(h.id, d.toString()) in done) checked++
                 }
@@ -44,14 +46,16 @@ object HabitStats {
         start: LocalDate,
         end: LocalDate,
         habits: List<HabitInfo>,
-        done: Set<HabitDate>
+        done: Set<HabitDate>,
+        frozen: Set<String> = emptySet()
     ): Int {
         var best = 0
         for (h in habits) {
             var run = 0
             var d = start
             while (!d.isAfter(end)) {
-                if (isScheduledOn(h.daysMask, d)) {
+                val rest = d.toString() in frozen && HabitDate(h.id, d.toString()) !in done
+                if (isScheduledOn(h.daysMask, d) && !rest) {
                     run = if (HabitDate(h.id, d.toString()) in done) run + 1 else 0
                     if (run > best) best = run
                 }

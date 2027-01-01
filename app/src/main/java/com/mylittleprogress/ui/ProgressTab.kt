@@ -137,6 +137,9 @@ internal fun ProgressTab(
         if (openAchievementsTick > 0) activeSection = ProgressSection.ACHIEVEMENTS
     }
 
+    // Tombol kembali HP menutup halaman detail, bukan keluar dari aplikasi.
+    androidx.activity.compose.BackHandler(enabled = activeSection != null) { activeSection = null }
+
     Crossfade(targetState = activeSection, label = "progressNav", modifier = modifier) { section ->
         Column(
             modifier = Modifier
@@ -252,7 +255,7 @@ private fun SummaryCard(s: ProgressState) {
     ) {
         if (s.possibleTotal == 0) {
             Text(
-                "Belum ada kebiasaan. Tambahkan di tab Hari ini, lalu kemajuanmu muncul di sini.",
+                "Belum ada kebiasaan yang dihitung pada periode ini. Kemajuanmu muncul di sini setelah ada jadwal.",
                 modifier = Modifier.padding(16.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
