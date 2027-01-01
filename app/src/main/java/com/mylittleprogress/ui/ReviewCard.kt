@@ -128,8 +128,11 @@ private fun periodLabel(e: HistoryEntry): String {
 fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val dao = remember { AppDatabase.get(context).habitDao() }
-    val habits by remember { dao.observeHabitInfos() }
+    val allHabits by remember { dao.observeHabitInfos() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    // Kebiasaan yang diarsipkan tidak ikut dinilai, sama seperti ringkasan di tab Progres.
+    val archived = com.mylittleprogress.HabitArchiveStore.archivedIds
+    val habits = remember(allHabits, archived) { allHabits.filter { it.id !in archived } }
     val completions by remember { dao.observeAllCompletions() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
