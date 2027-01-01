@@ -211,7 +211,7 @@ fun ReminderCard(modifier: Modifier = Modifier) {
                 }
             )
         }
-        if (enabled || denied) {
+        if (enabled || weeklyEnabled || denied) {
             NotificationWarning(Modifier.padding(horizontal = 16.dp))
         }
     }
