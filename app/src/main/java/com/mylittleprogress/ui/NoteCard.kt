@@ -17,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,16 +94,9 @@ private fun NoteHistoryDialog(older: List<Pair<String, String>>, onClose: () -> 
         onDismissRequest = onClose,
         title = { Text("Semua catatan") },
         text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(older) { item ->
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(
-                            LocalDate.parse(item.first).format(format),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(item.second)
-                    }
+                    NoteItem(LocalDate.parse(item.first).format(format), item.second)
                 }
             }
         },
@@ -143,15 +137,10 @@ private fun NoteDialog(
                     Text("Catatan sebelumnya", fontWeight = FontWeight.Bold)
                     older.take(5).forEach { item ->
                         Spacer(Modifier.height(8.dp))
-                        Text(
-                            LocalDate.parse(item.first).format(format),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(item.second)
+                        NoteItem(LocalDate.parse(item.first).format(format), item.second)
                     }
                     if (older.size > 5) {
-                        TextButton(onClick = {
+                        TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
                             // Simpan ketikan dulu, supaya tidak hilang saat pindah layar.
                             onSave(draft)
                             onShowAll()
@@ -170,4 +159,23 @@ private fun NoteDialog(
             TextButton(onClick = onClose) { Text("Tutup") }
         }
     )
+}
+
+@Composable
+private fun NoteItem(date: String, text: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(
+                date,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }

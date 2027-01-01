@@ -347,7 +347,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
     }
 }
 
-/** Daftar ringkas bernomor. Tinggi baris menyesuaikan layar; dua kolom bila satu kolom tidak muat. */
+/** Daftar bernomor satu kolom yang bisa digulir. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WishlistList(
@@ -371,60 +371,52 @@ private fun WishlistList(
             color = colors.onSurfaceVariant
         )
         Spacer(Modifier.height(6.dp))
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val gap = 6.dp
-            val columns = if ((40.dp + gap) * wishes.size <= maxHeight) 1 else 2
-            val rows = (wishes.size + columns - 1) / columns
-            val rowHeight = ((maxHeight - gap * (rows - 1)) / rows).coerceIn(36.dp, 56.dp)
-            // Disusun per baris supaya kartu kiri dan kanan sama tinggi dan sejajar.
-            // Nomor tetap urut ke bawah. Gulir hanya cadangan untuk daftar yang sangat panjang.
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(gap)
-            ) {
-                repeat(rows) { row ->
+        // Satu kolom: urutan 1, 2, 3 terbaca lurus ke bawah dan teks tidak terjepit.
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Lebar nomor ikut ukuran huruf, supaya "10." tidak terpotong ke baris bawah.
+            val numberWidth = 32.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+            wishes.forEachIndexed { i, wish ->
+                Box(Modifier.fillMaxWidth()) {
+                    var menu by remember { mutableStateOf(false) }
+                    var taps by remember { mutableIntStateOf(0) }
                     Row(
-                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(gap)
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                            .tap3D(taps)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(if (wish.done) colors.primaryContainer else colors.surface)
+                            .combinedClickable(
+                                onClick = { taps++; onToggle(i) },
+                                onLongClickLabel = "Ubah atau hapus",
+                                onLongClick = { menu = true }
+                            )
+                            .semantics { stateDescription = if (wish.done) "Terwujud" else "Belum terwujud" }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        repeat(columns) { column ->
-                            val i = column * rows + row
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
-                                if (i < wishes.size) {
-                                    val wish = wishes[i]
-                                    var menu by remember { mutableStateOf(false) }
-                                    var taps by remember { mutableIntStateOf(0) }
-                                    Row(
-                                        Modifier.fillMaxWidth().fillMaxHeight().heightIn(min = rowHeight)
-                                            .tap3D(taps)
-                                            .clip(MaterialTheme.shapes.small)
-                                            .background(if (wish.done) colors.primaryContainer else colors.surface)
-                                            .combinedClickable(
-                                                onClick = { taps++; onToggle(i) },
-                                                onLongClickLabel = "Ubah atau hapus",
-                                                onLongClick = { menu = true }
-                                            )
-                                            .semantics { stateDescription = if (wish.done) "Terwujud" else "Belum terwujud" }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("${i + 1}.", Modifier.width(24.dp), color = colors.primary, fontWeight = FontWeight.Bold)
-                                        Text(
-                                            wish.text,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            textDecoration = if (wish.done) TextDecoration.LineThrough else null
-                                        )
-                                    }
-                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                        DropdownMenuItem(text = { Text("Ubah") }, onClick = { menu = false; onEdit(i) })
-                                        DropdownMenuItem(
-                                            text = { Text("Hapus", color = colors.error) },
-                                            onClick = { menu = false; onDelete(i) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        Text(
+                            "${i + 1}.",
+                            Modifier.width(numberWidth),
+                            color = colors.primary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            wish.text,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textDecoration = if (wish.done) TextDecoration.LineThrough else null
+                        )
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Ubah") }, onClick = { menu = false; onEdit(i) })
+                        DropdownMenuItem(
+                            text = { Text("Hapus", color = colors.error) },
+                            onClick = { menu = false; onDelete(i) }
+                        )
                     }
                 }
             }
