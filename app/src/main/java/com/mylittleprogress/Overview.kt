@@ -39,7 +39,8 @@ object Overview {
         habits: List<HabitInfo>,
         completions: List<HabitDate>,
         zone: ZoneId,
-        frozenDates: Set<String> = emptySet()
+        frozenDates: Set<String> = emptySet(),
+        archived: Set<Long> = emptySet()
     ): OverviewState {
         val createdOf: Map<Long, LocalDate> = habits.associate {
             it.id to Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate()
@@ -53,7 +54,7 @@ object Overview {
             val key = d.toString()
             val due = habits.filter { h ->
                 val created = createdOf[h.id] ?: d
-                !created.isAfter(d) && scheduledOnDay(h.daysMask, d)
+                h.id !in archived && !created.isAfter(d) && scheduledOnDay(h.daysMask, d)
             }
             val done = due.count { h -> doneDates[h.id]?.contains(key) == true }
             return DayCell(date = d, done = done, total = due.size, isFuture = d.isAfter(today))

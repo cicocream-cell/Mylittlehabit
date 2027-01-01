@@ -1,5 +1,7 @@
 package com.mylittleprogress.reminder
 
+import com.mylittleprogress.HabitArchiveStore
+import com.mylittleprogress.StreakFreezeStore
 import android.util.Log
 import android.annotation.SuppressLint
 import android.app.AlarmManager
@@ -90,7 +92,9 @@ class ReminderReceiver : BroadcastReceiver() {
                     .first()
                 val bit = 1 shl (LocalDate.now().dayOfWeek.value - 1)
                 val archived = HabitArchiveStore.getIds(app)
-                val left = habits.count { it.id !in archived && !it.doneToday && (it.daysMask and bit) != 0 }
+                // Hari istirahat tidak perlu diingatkan.
+                val left = if (StreakFreezeStore.isFrozen(app, LocalDate.now())) 0
+                else habits.count { it.id !in archived && !it.doneToday && (it.daysMask and bit) != 0 }
                 if (left > 0) showNotification(app, left)
             } catch (e: Exception) {
                 Log.w("Reminder", "Gagal menampilkan pengingat harian", e)

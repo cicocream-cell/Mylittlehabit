@@ -110,7 +110,7 @@ fun HabitScreen(vm: HabitViewModel) {
     val overview by vm.overview.collectAsStateWithLifecycle()
     var openAchievementsTick by rememberSaveable { mutableIntStateOf(0) }
 
-    val labels = listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), "2027", stringResource(R.string.tab_settings))
+    val labels = listOf(stringResource(R.string.tab_today), stringResource(R.string.tab_progress), "Plan", stringResource(R.string.tab_settings))
     val icons = listOf("\u2705", "\uD83D\uDCCA", "\uD83C\uDFAF", "\u2699\uFE0F")
 
     Scaffold(
@@ -191,21 +191,11 @@ private fun ProgressPage(
     var monthly by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.Center
-        ) {
-            listOf(false to stringResource(R.string.period_week), true to stringResource(R.string.period_month)).forEach { (value, label) ->
-                TextButton(onClick = { monthly = value }) {
-                    Text(
-                        label,
-                        fontWeight = if (monthly == value) FontWeight.Bold else FontWeight.Normal,
-                        color = if (monthly == value) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
+        FloatingPill(
+            labels = listOf(stringResource(R.string.period_week), stringResource(R.string.period_month)),
+            selected = if (monthly) 1 else 0,
+            onSelect = { monthly = it == 1 }
+        )
         ProgressTab(vm, if (monthly) Period.MONTH else Period.WEEK, Modifier.weight(1f), openAchievementsTick)
     }
 }

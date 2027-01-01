@@ -8,6 +8,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -18,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -47,6 +51,9 @@ data class GoalItem(val text: String, val done: Boolean = false, val month: Stri
 object GoalStore {
     const val GOALS = "goals2027"
     const val REWARDS = "rewards"
+    const val MONTHLY = "monthly_plans"
+    const val YEARLY_REWARDS = "yearly_rewards"
+    const val WISHLIST = "wishlist"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("goals_2027", Context.MODE_PRIVATE)
@@ -84,9 +91,41 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
         GoalStore.save(context, GoalStore.REWARDS, list)
     }
 
-    var editing by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
-    // true = tambah target, false = tambah liburan
-    var adding by remember { mutableStateOf<Boolean?>(null) }
+    var plans by remember { mutableStateOf(GoalStore.load(context, GoalStore.MONTHLY)) }
+    var yearRewards by remember { mutableStateOf(GoalStore.load(context, GoalStore.YEARLY_REWARDS)) }
+    var wishes by remember { mutableStateOf(GoalStore.load(context, GoalStore.WISHLIST)) }
+    fun itemsOf(key: String) = when (key) {
+        GoalStore.WISHLIST -> wishes
+        GoalStore.YEARLY_REWARDS -> yearRewards
+        GoalStore.GOALS -> goals
+        GoalStore.REWARDS -> rewards
+        else -> plans
+    }
+    fun saveItems(key: String, list: List<GoalItem>) = when (key) {
+        GoalStore.WISHLIST -> {
+            wishes = list
+            GoalStore.save(context, GoalStore.WISHLIST, list)
+        }
+        GoalStore.GOALS -> saveGoals(list)
+        GoalStore.REWARDS -> saveRewards(list)
+        GoalStore.YEARLY_REWARDS -> {
+            yearRewards = list
+            GoalStore.save(context, GoalStore.YEARLY_REWARDS, list)
+        }
+        else -> {
+            plans = list
+            GoalStore.save(context, GoalStore.MONTHLY, list)
+        }
+    }
+
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
+    var year by rememberSaveable { mutableIntStateOf(maxOf(2027, LocalDate.now().year)) }
+    var editing by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    // Kunci daftar yang sedang ditambah.
+    var adding by remember { mutableStateOf<String?>(null) }
+    // Hadiah yang sedang dibuka: nama, keterangan, dan apakah hadiah tahunan.
+    var reveal by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
 
     val today = LocalDate.now()
     val current = YearMonth.from(today)
@@ -110,34 +149,65 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
     val claimed = rewards.any { it.month == previous.toString() }
     val canClaim = scores?.first?.qualifies == true && !claimed
 
-    Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
+    Column(modifier) {
+    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist"), tab) { tab = it }
+    if (tab == 2) WishlistList(
+        wishes = wishes,
+        onAdd = { adding = GoalStore.WISHLIST },
+        onToggle = { i -> saveItems(GoalStore.WISHLIST, wishes.mapIndexed { j, w -> if (i == j) w.copy(done = !w.done) else w }) },
+        onEdit = { i -> editing = GoalStore.WISHLIST to i },
+        onDelete = { i -> saveItems(GoalStore.WISHLIST, wishes.filterIndexed { j, _ -> i != j }) },
+        modifier = Modifier.weight(1f).padding(vertical = 8.dp)
+    ) else Column(
+        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        val done = goals.count { it.done }
         val colors = MaterialTheme.colorScheme
-        MenuHeader(
-            title = "Impian 2027",
-            subtitle = "$done dari ${goals.size} target tercapai",
-            progress = if (goals.isEmpty()) 0f else done.toFloat() / goals.size
-        )
+        val month = current.plusMonths(monthOffset.toLong())
+        val key = if (tab == 0) GoalStore.MONTHLY else GoalStore.GOALS
+        val period = if (tab == 0) month.toString() else year.toString()
+        val periodName = if (tab == 0) month.format(monthName) else year.toString()
+        // Target lama (tanpa tahun) dianggap target 2027.
+        val shown = itemsOf(key).withIndex().filter {
+            it.value.month == period || (tab == 1 && year == 2027 && it.value.month.isEmpty())
+        }
+        val done = shown.count { it.value.done }
 
-        SectionTitle("Target") { adding = true }
-        if (goals.isEmpty()) Hint("Belum ada target. Tulis satu impian pertamamu.")
-        goals.forEachIndexed { i, goal ->
+        MenuHeader(
+            title = "Plan $periodName",
+            subtitle = "$done dari ${shown.size} target tercapai",
+            progress = if (shown.isEmpty()) 0f else done.toFloat() / shown.size
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { if (tab == 0) monthOffset-- else year-- }) { Text("\u2039 Sebelumnya") }
+            TextButton(onClick = { if (tab == 0) monthOffset++ else year++ }) { Text("Berikutnya \u203A") }
+        }
+
+        SectionTitle(if (tab == 0) "Target bulan ini" else "Target tahun ini") { adding = key }
+        if (shown.isEmpty()) Hint("Belum ada target untuk $periodName.")
+        shown.forEach { (i, goal) ->
+            androidx.compose.runtime.key(key, period, i) {
             ItemCard(
                 emoji = if (goal.done) "\u2705" else goalEmoji(goal.text),
                 title = goal.text,
                 subtitle = if (goal.done) "Tercapai, keren!" else "Ketuk untuk tandai tercapai",
                 crossed = goal.done,
                 highlight = goal.done,
-                onClick = { saveGoals(goals.mapIndexed { j, g -> if (i == j) g.copy(done = !g.done) else g }) },
-                onEdit = { editing = true to i },
-                onDelete = { saveGoals(goals.filterIndexed { j, _ -> i != j }) }
+                grand = tab == 1,
+                clean = tab == 0,
+                onClick = { saveItems(key, itemsOf(key).mapIndexed { j, g -> if (i == j) g.copy(done = !g.done) else g }) },
+                onEdit = { editing = key to i },
+                onDelete = { saveItems(key, itemsOf(key).filterIndexed { j, _ -> i != j }) }
             )
+            }
         }
 
-        SectionTitle("Hadiah liburan") { adding = false }
+        if (tab == 0) {
+                SectionTitle("Hadiah bulanan") { adding = GoalStore.REWARDS }
         scores?.let { (last, now) ->
             Card(
                 Modifier.fillMaxWidth(),
@@ -179,43 +249,176 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
                 highlight = reward.done || canClaim,
                 actionLabel = if (!reward.done && canClaim) "Klaim" else null,
                 onClick = {
+                    if (reward.done || canClaim) {
+                        reveal = Triple(reward.text, "Hadiah bulanan", false)
+                    }
                     if (!reward.done && canClaim) {
                         saveRewards(rewards.mapIndexed { j, r ->
                             if (i == j) r.copy(done = true, month = previous.toString()) else r
                         })
                     }
                 },
-                onEdit = { editing = false to i },
+                onEdit = { editing = GoalStore.REWARDS to i },
                 onDelete = { saveRewards(rewards.filterIndexed { j, _ -> i != j }) }
             )
         }
+        } else {
+            // Hadiah tahunan dibuka oleh target tahunan, bukan skor kebiasaan.
+            val percent = if (shown.isEmpty()) 0 else done * 100 / shown.size
+            val ofYear = yearRewards.withIndex().filter { it.value.month == period }
+            val claimedYear = ofYear.any { it.value.done }
+            val unlocked = percent >= REWARD_PERCENT && !claimedYear
+            SectionTitle("Hadiah tahunan") { adding = GoalStore.YEARLY_REWARDS }
+            Hint("Terbuka bila $REWARD_PERCENT% target tahun $year tercapai. Sekarang $percent%.")
+            if (ofYear.isEmpty()) Hint("Tambahkan satu hadiah besar untuk tahun ini.")
+            ofYear.forEach { (i, reward) ->
+                ItemCard(
+                    emoji = "\uD83C\uDFC6",
+                    title = reward.text,
+                    subtitle = when {
+                        reward.done -> "\u2705 Diklaim untuk tahun $year"
+                        unlocked -> "\uD83D\uDD13 Siap diklaim"
+                        claimedYear -> "Hadiah tahun ini sudah dipilih"
+                        else -> "\uD83D\uDD12 Terkunci"
+                    },
+                    highlight = reward.done || unlocked,
+                    grand = reward.done || unlocked,
+                    glow = unlocked,
+                    actionLabel = if (!reward.done && unlocked) "Klaim" else null,
+                    onClick = {
+                        if (reward.done || unlocked) {
+                            reveal = Triple(reward.text, "Hadiah tahunan $year", true)
+                        }
+                        if (!reward.done && unlocked) {
+                            saveItems(GoalStore.YEARLY_REWARDS, yearRewards.mapIndexed { j, r ->
+                                if (i == j) r.copy(done = true) else r
+                            })
+                        }
+                    },
+                    onEdit = { editing = GoalStore.YEARLY_REWARDS to i },
+                    onDelete = { saveItems(GoalStore.YEARLY_REWARDS, yearRewards.filterIndexed { j, _ -> i != j }) }
+                )
+            }
+        }
+    }
     }
 
-    adding?.let { isGoal ->
+    reveal?.let { (text, label, gold) ->
+        GiftReveal(tripEmoji(text), text, label, gold) { reveal = null }
+    }
+
+    adding?.let { key ->
         EditDialog(
-            title = if (isGoal) "Target baru" else "Liburan baru",
+            title = when (key) {
+                GoalStore.REWARDS -> "Hadiah bulanan baru"
+                GoalStore.YEARLY_REWARDS -> "Hadiah tahunan baru"
+                GoalStore.WISHLIST -> "Wishlist baru"
+                else -> "Target baru"
+            },
             initial = "",
             onSave = {
-                if (isGoal) saveGoals(goals + GoalItem(it)) else saveRewards(rewards + GoalItem(it))
+                val period = when (key) {
+                    GoalStore.MONTHLY -> current.plusMonths(monthOffset.toLong()).toString()
+                    GoalStore.GOALS, GoalStore.YEARLY_REWARDS -> year.toString()
+                    else -> ""
+                }
+                saveItems(key, itemsOf(key) + GoalItem(it, month = period))
                 adding = null
             },
             onDismiss = { adding = null }
         )
     }
 
-    editing?.let { (isGoal, index) ->
-        val list = if (isGoal) goals else rewards
+    editing?.let { (key, index) ->
+        val list = itemsOf(key)
         list.getOrNull(index)?.let { item ->
             EditDialog(
                 title = "Ubah",
                 initial = item.text,
                 onSave = { newText ->
-                    val updated = list.mapIndexed { j, g -> if (j == index) g.copy(text = newText) else g }
-                    if (isGoal) saveGoals(updated) else saveRewards(updated)
+                    saveItems(key, list.mapIndexed { j, g -> if (j == index) g.copy(text = newText) else g })
                     editing = null
                 },
                 onDismiss = { editing = null }
             )
+        }
+    }
+}
+
+/** Daftar ringkas bernomor. Tinggi baris menyesuaikan layar; dua kolom bila satu kolom tidak muat. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WishlistList(
+    wishes: List<GoalItem>,
+    onAdd: () -> Unit,
+    onToggle: (Int) -> Unit,
+    onEdit: (Int) -> Unit,
+    onDelete: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier) {
+        SectionTitle("Wishlist ${wishes.count { it.done }}/${wishes.size}", onAdd)
+        if (wishes.isEmpty()) {
+            Hint("Belum ada wishlist. Tulis satu keinginanmu.")
+            return@Column
+        }
+        Text(
+            "Ketuk: tandai terwujud. Tekan lama: ubah atau hapus.",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant
+        )
+        Spacer(Modifier.height(6.dp))
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val gap = 4.dp
+            val columns = if ((40.dp + gap) * wishes.size <= maxHeight) 1 else 2
+            val rows = (wishes.size + columns - 1) / columns
+            val rowHeight = ((maxHeight - gap * (rows - 1)) / rows).coerceIn(36.dp, 56.dp)
+            // Gulir hanya cadangan untuk daftar yang sangat panjang.
+            Row(
+                Modifier.verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                repeat(columns) { column ->
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
+                        for (i in column * rows until minOf((column + 1) * rows, wishes.size)) {
+                            val wish = wishes[i]
+                            var menu by remember { mutableStateOf(false) }
+                            var taps by remember { mutableIntStateOf(0) }
+                            Box {
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = rowHeight)
+                                        .tap3D(taps)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(if (wish.done) colors.primaryContainer else colors.surface)
+                                        .combinedClickable(
+                                            onClick = { taps++; onToggle(i) },
+                                            onLongClickLabel = "Ubah atau hapus",
+                                            onLongClick = { menu = true }
+                                        )
+                                        .semantics { stateDescription = if (wish.done) "Terwujud" else "Belum terwujud" }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${i + 1}.", Modifier.width(28.dp), color = colors.primary, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        wish.text,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        textDecoration = if (wish.done) TextDecoration.LineThrough else null
+                                    )
+                                }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("Ubah") }, onClick = { menu = false; onEdit(i) })
+                                    DropdownMenuItem(
+                                        text = { Text("Hapus", color = colors.error) },
+                                        onClick = { menu = false; onDelete(i) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -279,18 +482,54 @@ private fun ItemCard(
     onDelete: () -> Unit,
     crossed: Boolean = false,
     highlight: Boolean = false,
-    actionLabel: String? = null
+    actionLabel: String? = null,
+    grand: Boolean = false,
+    glow: Boolean = false,
+    clean: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
+    var taps by remember { mutableIntStateOf(0) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val effect = if (grand) Modifier.grand3D(taps, glow) else Modifier.tap3D(taps)
+    val context = LocalContext.current
+    // Satu sapuan cahaya lembut setiap kali target bulanan baru dicentang.
+    val shine = remember { Animatable(0f) }
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(taps) {
+        shine.snapTo(0f)
+        if (clean && taps > 0 && crossed && !reduceMotion) shine.animateTo(1f, tween(750))
+    }
+    fun press() {
+        taps++
+        if (clean) com.mylittleprogress.ui.Sfx.tick(context, !crossed)
+        if (grand) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        onClick()
+    }
     Card(
-        modifier = Modifier.fillMaxWidth().flipIn(1).animateContentSize(),
+        modifier = Modifier.fillMaxWidth().flipIn(1).then(effect)
+            .drawWithContent {
+                drawContent()
+                val p = shine.value
+                if (p > 0f && p < 1f) {
+                    val x = -size.width * 0.4f + 1.8f * size.width * p
+                    drawRoundRect(
+                        Brush.linearGradient(
+                            listOf(Color.Transparent, colors.primary.copy(alpha = 0.22f), Color.Transparent),
+                            start = androidx.compose.ui.geometry.Offset(x, 0f),
+                            end = androidx.compose.ui.geometry.Offset(x + size.width * 0.4f, 0f)
+                        ),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx())
+                    )
+                }
+            }
+            .animateContentSize(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = if (highlight) colors.primaryContainer else colors.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
-            Modifier.clickable(onClick = onClick).padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
+            Modifier.clickable { press() }.padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -305,7 +544,7 @@ private fun ItemCard(
                     textDecoration = if (crossed) TextDecoration.LineThrough else null
                 )
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                if (actionLabel != null) Button(onClick = onClick) { Text(actionLabel) }
+                if (actionLabel != null) Button(onClick = { press() }) { Text(actionLabel) }
             }
             Box {
                 TextButton(
@@ -336,6 +575,29 @@ private fun EditDialog(title: String, initial: String, onSave: (String) -> Unit,
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
     )
+}
+
+/** Kartu miring ke dalam (3D) lalu memantul kembali setiap kali [taps] bertambah. */
+@Composable
+private fun Modifier.tap3D(taps: Int): Modifier {
+    if (rememberReduceMotion()) return this
+    val press = remember { Animatable(0f) }
+    LaunchedEffect(taps) {
+        if (taps > 0) {
+            press.animateTo(1f, tween(110))
+            press.animateTo(
+                0f,
+                androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 300f)
+            )
+        }
+    }
+    return graphicsLayer {
+        val p = press.value
+        rotationX = 8f * p
+        scaleX = 1f - 0.035f * p
+        scaleY = 1f - 0.035f * p
+        cameraDistance = 10f * density
+    }
 }
 
 /** Kartu muncul dengan membalik ke depan (3D). */
