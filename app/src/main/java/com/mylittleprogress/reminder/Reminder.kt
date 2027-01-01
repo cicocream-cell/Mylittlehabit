@@ -5,15 +5,11 @@ import com.mylittleprogress.StreakFreezeStore
 import android.util.Log
 import android.annotation.SuppressLint
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.mylittleprogress.MainActivity
 import com.mylittleprogress.Motivation
 import com.mylittleprogress.data.AppDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -103,7 +99,11 @@ class ReminderReceiver : BroadcastReceiver() {
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun showNotification(context: Context, left: Int) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+
         val text = "Masih ada $left kebiasaan yang belum dicentang hari ini."
         val quote = Motivation.quote(Motivation.DayMood.REMINDER, LocalDate.now())
         AlarmSupport.show(
@@ -112,7 +112,7 @@ class ReminderReceiver : BroadcastReceiver() {
         )
     }
 
-    private companion object {
+    companion object {
         const val NOTIFICATION_ID = 1001
     }
 }
@@ -121,7 +121,9 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
-        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED &&
+            action != Intent.ACTION_TIME_CHANGED && action != Intent.ACTION_TIMEZONE_CHANGED
+        ) return
 
         val app = context.applicationContext
         if (ReminderSettings.isEnabled(app)) ReminderScheduler.schedule(app)

@@ -16,7 +16,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mylittleprogress.HabitArchiveStore
 import com.mylittleprogress.MainActivity
-import com.mylittleprogress.R
 import com.mylittleprogress.data.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -172,7 +171,7 @@ class WeeklySummaryReceiver : BroadcastReceiver() {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("Ringkasan minggu ini")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

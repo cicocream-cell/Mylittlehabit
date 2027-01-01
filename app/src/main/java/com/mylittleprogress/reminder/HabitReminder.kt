@@ -4,15 +4,11 @@ import com.mylittleprogress.StreakFreezeStore
 import com.mylittleprogress.HabitArchiveStore
 import android.annotation.SuppressLint
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.mylittleprogress.MainActivity
 import com.mylittleprogress.data.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -123,14 +119,18 @@ class HabitReminderReceiver : BroadcastReceiver() {
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun showNotification(context: Context, habitKey: Int, name: String) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+
         AlarmSupport.show(
             context, NOTIFICATION_ID_BASE + habitKey, "Waktunya: $name", null,
             AlarmSupport.CHANNEL_HABIT
         )
     }
 
-    private companion object {
+    companion object {
         const val NOTIFICATION_ID_BASE = 2000
     }
 }
