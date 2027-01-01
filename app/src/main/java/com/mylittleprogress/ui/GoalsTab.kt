@@ -136,12 +136,14 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
         val dao = AppDatabase.get(context).habitDao()
         combine(
             dao.observeHabitInfos(),
-            dao.observeCompletionsBetween(previous.atDay(1).toString(), today.toString())
-        ) { habits, completions ->
+            dao.observeCompletionsBetween(previous.atDay(1).toString(), today.toString()),
+            com.mylittleprogress.StreakFreezeStore.changes
+        ) { habits, completions, _ ->
+            val frozen = com.mylittleprogress.StreakFreezeStore.allDates(context)
             val active = habits.filter { it.id !in archived }
             val zone = ZoneId.systemDefault()
-            monthScore(previous, today, active, completions, zone) to
-                monthScore(current, today, active, completions, zone)
+            monthScore(previous, today, active, completions, zone, frozen) to
+                monthScore(current, today, active, completions, zone, frozen)
         }
     }.collectAsStateWithLifecycle(initialValue = null).value
 

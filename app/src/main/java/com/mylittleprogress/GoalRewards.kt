@@ -22,7 +22,8 @@ fun monthScore(
     today: LocalDate,
     habits: List<HabitInfo>,
     completions: List<HabitDate>,
-    zone: ZoneId
+    zone: ZoneId,
+    frozen: Set<String> = emptySet()
 ): MonthScore {
     val done = completions.map { it.habitId to it.date }.toSet()
     val last = minOf(month.atEndOfMonth(), today)
@@ -34,7 +35,8 @@ fun monthScore(
         if (!created.isAfter(month.atDay(7))) full = true
         var d = maxOf(created, month.atDay(1))
         while (!d.isAfter(last)) {
-            if (h.daysMask and (1 shl (d.dayOfWeek.value - 1)) != 0) {
+            val rest = d.toString() in frozen && (h.id to d.toString()) !in done
+            if (!rest && h.daysMask and (1 shl (d.dayOfWeek.value - 1)) != 0) {
                 total++
                 if ((h.id to d.toString()) in done) hit++
             }

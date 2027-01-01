@@ -61,6 +61,9 @@ private enum class SettingsPage(
 internal fun SettingsTab(vm: HabitViewModel, modifier: Modifier = Modifier) {
     var activePage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
 
+    // Tombol kembali HP menutup halaman detail, bukan keluar dari aplikasi.
+    androidx.activity.compose.BackHandler(enabled = activePage != null) { activePage = null }
+
     Crossfade(targetState = activePage, label = "settingsNav", modifier = modifier) { page ->
         if (page == null) {
             SettingsMenuList(

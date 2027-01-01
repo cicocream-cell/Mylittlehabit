@@ -50,11 +50,12 @@ object Overview {
             .mapValues { entry -> entry.value.map { it.date }.toSet() }
 
         // Hanya kebiasaan yang sudah dibuat dan terjadwal pada hari itu yang dihitung.
-        fun cellFor(d: LocalDate): DayCell {
+        fun cellFor(d: LocalDate, skipRest: Boolean = false): DayCell {
             val key = d.toString()
             val due = habits.filter { h ->
                 val created = createdOf[h.id] ?: d
-                h.id !in archived && !created.isAfter(d) && scheduledOnDay(h.daysMask, d)
+                h.id !in archived && !created.isAfter(d) && scheduledOnDay(h.daysMask, d) &&
+                    !(skipRest && key in frozenDates && doneDates[h.id]?.contains(key) != true)
             }
             val done = due.count { h -> doneDates[h.id]?.contains(key) == true }
             return DayCell(date = d, done = done, total = due.size, isFuture = d.isAfter(today))
@@ -62,7 +63,7 @@ object Overview {
 
         val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val start = monday.minusWeeks((WEEKS - 1).toLong())
-        val heat = (0 until WEEKS * 7).map { cellFor(start.plusDays(it.toLong())) }
+        val heat = (0 until WEEKS * 7).map { cellFor(start.plusDays(it.toLong()), skipRest = true) }
 
         // Hari sempurna: semua kebiasaan terjadwal hari itu selesai.
         var perfect = 0

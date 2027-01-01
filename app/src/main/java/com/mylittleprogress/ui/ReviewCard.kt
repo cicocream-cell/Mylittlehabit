@@ -141,12 +141,14 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
     val end = s.cells.last().date
     val today = LocalDate.now()
     val done = remember(completions) { completions.toSet() }
+    val frozenTick by com.mylittleprogress.StreakFreezeStore.changes.collectAsStateWithLifecycle()
+    val frozen = remember(frozenTick) { com.mylittleprogress.StreakFreezeStore.allDates(context) }
     val previousStart = if (week) start.minusWeeks(1) else start.minusMonths(1)
-    val now = remember(start, end, today, habits, done) {
-        HabitStats.rangePercent(start, if (end.isAfter(today)) today else end, habits, done)
+    val now = remember(start, end, today, habits, done, frozen) {
+        HabitStats.rangePercent(start, if (end.isAfter(today)) today else end, habits, done, frozen)
     }
-    val before = remember(previousStart, start, habits, done) {
-        HabitStats.rangePercent(previousStart, start.minusDays(1), habits, done)
+    val before = remember(previousStart, start, habits, done, frozen) {
+        HabitStats.rangePercent(previousStart, start.minusDays(1), habits, done, frozen)
     }
     val unit = if (week) "minggu" else "bulan"
     val key = (if (week) "W-" else "M-") + start
@@ -230,8 +232,8 @@ fun ReviewCard(s: ProgressState, modifier: Modifier = Modifier) {
                     Text("⭐ Paling konsisten: ${it.name}", style = MaterialTheme.typography.bodyMedium)
                 }
                 if (!week) {
-                    val streak = remember(start, end, habits, done) {
-                        HabitStats.longestStreakInRange(start, end, habits, done)
+                    val streak = remember(start, end, habits, done, frozen) {
+                        HabitStats.longestStreakInRange(start, end, habits, done, frozen)
                     }
                     Text("🔥 Streak terpanjang: $streak hari", style = MaterialTheme.typography.bodyMedium)
                 }
