@@ -27,9 +27,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
@@ -71,26 +73,37 @@ class AlarmActivity : ComponentActivity() {
         val level = intent.getIntExtra(AlarmSupport.EXTRA_LEVEL, 0)
         val shown = if (angry) level else 0
 
+        val accent = Color(
+            when (shown) {
+                0 -> 0xFF72D6A0
+                1 -> 0xFFF2D164
+                2 -> 0xFFFF9D57
+                else -> 0xFFF45D5D
+            }
+        )
+
         setContent {
             MyLittleProgressTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    val motion = rememberInfiniteTransition(label = "marah")
-                    val shake by motion.animateFloat(
-                        initialValue = -4f * shown, targetValue = 4f * shown,
-                        animationSpec = infiniteRepeatable(tween(110), RepeatMode.Reverse),
-                        label = "goyang"
-                    )
-                    val pulse by motion.animateFloat(
-                        initialValue = 0.08f, targetValue = 0.35f,
-                        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-                        label = "denyut"
+                    val motion = rememberInfiniteTransition(label = "nunas")
+                    val bob by motion.animateFloat(
+                        initialValue = -1f, targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            tween(if (shown == 3) 140 else 1400), RepeatMode.Reverse
+                        ),
+                        label = "gerak"
                     )
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(if (shown >= 2) Color(0xFFD32F2F).copy(alpha = pulse) else Color.Transparent)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(accent.copy(alpha = 0.28f), Color.Transparent)
+                                )
+                            )
+                            .safeDrawingPadding()
                             .verticalScroll(rememberScrollState())
-                            .padding(32.dp),
+                            .padding(horizontal = 28.dp, vertical = 24.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -98,46 +111,39 @@ class AlarmActivity : ComponentActivity() {
                             painter = painterResource(Pedas.mascot(shown)),
                             contentDescription = "Maskot Nunas",
                             modifier = Modifier.size(260.dp).graphicsLayer {
-                                rotationZ = shake
-                                if (shown >= 2) {
-                                    scaleX = 1f + pulse / 3
-                                    scaleY = 1f + pulse / 3
-                                }
+                                if (shown == 3) rotationZ = bob * 5f
+                                else translationY = bob * 8.dp.toPx()
                             }
                         )
                         Spacer(Modifier.height(24.dp))
-                        Text(
-                            Pedas.title(shown),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Spacer(Modifier.height(16.dp))
                         Text(
                             text,
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(12.dp))
                         Text(
                             Pedas.line(shown, id),
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(48.dp))
+                        Spacer(Modifier.height(40.dp))
                         Button(
                             onClick = {
                                 AlarmSupport.stop(applicationContext, id)
                                 finish()
                             },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().height(56.dp)
                         ) { Text("Matikan") }
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedButton(
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(
                             onClick = {
                                 AlarmSupport.snooze(applicationContext, id, text, channel, level)
                                 finish()
                             },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().height(52.dp)
                         ) { Text("Tunda ${AlarmSupport.SNOOZE_MINUTES} menit") }
                     }
                 }
