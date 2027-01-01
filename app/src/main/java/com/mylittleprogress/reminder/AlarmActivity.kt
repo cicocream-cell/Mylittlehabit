@@ -11,13 +11,15 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -66,14 +68,15 @@ class AlarmActivity : ComponentActivity() {
         val channel = intent.getStringExtra(AlarmSupport.EXTRA_CHANNEL) ?: AlarmSupport.CHANNEL_HABIT
 
         val angry = AlarmSettings.isAngry(applicationContext)
-        val snoozed = intent.getBooleanExtra(AlarmSupport.EXTRA_SNOOZED, false)
+        val level = intent.getIntExtra(AlarmSupport.EXTRA_LEVEL, 0)
+        val shown = if (angry) level else 0
 
         setContent {
             MyLittleProgressTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val motion = rememberInfiniteTransition(label = "marah")
                     val shake by motion.animateFloat(
-                        initialValue = -12f, targetValue = 12f,
+                        initialValue = -4f * shown, targetValue = 4f * shown,
                         animationSpec = infiniteRepeatable(tween(110), RepeatMode.Reverse),
                         label = "goyang"
                     )
@@ -85,26 +88,26 @@ class AlarmActivity : ComponentActivity() {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(if (angry) Color(0xFFD32F2F).copy(alpha = pulse) else Color.Transparent)
+                            .background(if (shown >= 2) Color(0xFFD32F2F).copy(alpha = pulse) else Color.Transparent)
                             .verticalScroll(rememberScrollState())
                             .padding(32.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (angry) {
-                            Text(
-                                if (snoozed) "\uD83E\uDD2C" else "\uD83D\uDE21",
-                                fontSize = 96.sp,
-                                modifier = Modifier.graphicsLayer {
-                                    rotationZ = shake
-                                    scaleX = 1f + pulse / 2
-                                    scaleY = 1f + pulse / 2
+                        Image(
+                            painter = painterResource(Pedas.mascot(shown)),
+                            contentDescription = "Maskot Nunas",
+                            modifier = Modifier.size(160.dp).graphicsLayer {
+                                rotationZ = shake
+                                if (shown >= 2) {
+                                    scaleX = 1f + pulse / 3
+                                    scaleY = 1f + pulse / 3
                                 }
-                            )
-                            Spacer(Modifier.height(24.dp))
-                        }
+                            }
+                        )
+                        Spacer(Modifier.height(24.dp))
                         Text(
-                            "My Little Progress",
+                            Pedas.title(shown),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(Modifier.height(16.dp))
@@ -114,14 +117,12 @@ class AlarmActivity : ComponentActivity() {
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )
-                        if (angry) {
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                Pedas.line(snoozed, id),
-                                style = MaterialTheme.typography.titleLarge,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            Pedas.line(shown, id),
+                            style = MaterialTheme.typography.titleLarge,
+                            textAlign = TextAlign.Center
+                        )
                         Spacer(Modifier.height(48.dp))
                         Button(
                             onClick = {
@@ -133,7 +134,7 @@ class AlarmActivity : ComponentActivity() {
                         Spacer(Modifier.height(12.dp))
                         OutlinedButton(
                             onClick = {
-                                AlarmSupport.snooze(applicationContext, id, text, channel)
+                                AlarmSupport.snooze(applicationContext, id, text, channel, level)
                                 finish()
                             },
                             modifier = Modifier.fillMaxWidth()

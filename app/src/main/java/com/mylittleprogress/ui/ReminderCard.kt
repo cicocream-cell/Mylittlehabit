@@ -142,7 +142,7 @@ fun ReminderCard(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "Mode marah \uD83D\uDE21 (kata-kata pedas)",
+                "Mode marah \uD83D\uDE21 (Nunas makin galak)",
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium
             )

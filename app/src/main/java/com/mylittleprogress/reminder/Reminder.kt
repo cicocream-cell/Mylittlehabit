@@ -5,15 +5,11 @@ import com.mylittleprogress.StreakFreezeStore
 import android.util.Log
 import android.annotation.SuppressLint
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.mylittleprogress.MainActivity
 import com.mylittleprogress.Motivation
 import com.mylittleprogress.data.AppDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -108,49 +104,15 @@ class ReminderReceiver : BroadcastReceiver() {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
 
-        if (AlarmSettings.isLoud(context)) {
-            val text = "Masih ada $left kebiasaan yang belum dicentang hari ini."
-            val quote = Motivation.quote(Motivation.DayMood.REMINDER, LocalDate.now())
-            AlarmSupport.show(
-                context, NOTIFICATION_ID, text,
-                text + System.lineSeparator() + quote, AlarmSupport.CHANNEL_DAILY
-            )
-            return
-        }
-
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Pengingat harian", NotificationManager.IMPORTANCE_DEFAULT)
-        )
-
-        val open = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val mainText = "Masih ada $left kebiasaan yang belum dicentang hari ini."
+        val text = "Masih ada $left kebiasaan yang belum dicentang hari ini."
         val quote = Motivation.quote(Motivation.DayMood.REMINDER, LocalDate.now())
-        val fullText = mainText + System.lineSeparator() + quote
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle(if (AlarmSettings.isAngry(context)) Pedas.TITLE else "My Little Progress")
-            .setContentText(mainText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(
-                if (AlarmSettings.isAngry(context)) mainText + "\n" + Pedas.line(false, left) else fullText
-            ))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-
-        manager.notify(NOTIFICATION_ID, notification)
+        AlarmSupport.show(
+            context, NOTIFICATION_ID, text,
+            text + System.lineSeparator() + quote, AlarmSupport.CHANNEL_DAILY
+        )
     }
 
     companion object {
-        private const val CHANNEL_ID = "daily_reminder"
         const val NOTIFICATION_ID = 1001
     }
 }

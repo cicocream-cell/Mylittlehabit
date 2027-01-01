@@ -2,34 +2,56 @@ package com.mylittleprogress.reminder
 
 import android.content.Context
 import com.mylittleprogress.HabitArchiveStore
+import com.mylittleprogress.R
 import com.mylittleprogress.StreakFreezeStore
 import com.mylittleprogress.data.AppDatabase
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 
-// Kata-kata mode marah. Yang disentil perilakunya, bukan orangnya.
+// Nunas, maskot tunas: ramah dulu, makin galak kalau habit terus diabaikan.
 object Pedas {
-    const val TITLE = "\uD83D\uDE21 Habit-mu belum dikerjakan!"
-    const val TITLE_SNOOZE = "\uD83E\uDD2C Sudah ditunda, masih belum juga?!"
+    const val MAX_LEVEL = 3
 
-    private val first = listOf(
-        "Rebahan terus, progresnya kapan? Bangun, kerjakan sekarang!",
-        "Niatnya kemarin menggebu, hari ini mana buktinya?",
-        "Scroll bisa berjam-jam, satu habit saja tidak sempat?",
-        "Alasanmu sudah hafal. Sekarang giliran aksinya!",
-        "Streak tidak jalan sendiri. Gerak!",
-        "Target besar, tapi mulai saja ditunda. Ayo!",
-        "Nanti, nanti, nanti... tahu-tahu tahun depan. Sekarang!"
+    private val titles = listOf(
+        "\uD83C\uDF31 Nunas mengingatkan",
+        "\uD83D\uDE10 Nunas masih menunggu",
+        "\uD83D\uDE20 Nunas mulai kesal",
+        "\uD83D\uDE21 Nunas MARAH!"
     )
 
-    private val snoozed = listOf(
-        "Tunda lagi? Yang maju cuma jamnya, progresmu diam.",
-        "10 menitmu sudah habis. Alasan baru tidak diterima.",
-        "Alarm ini lebih konsisten daripada kamu. Buktikan sebaliknya!"
+    private val lines = listOf(
+        listOf(
+            "Hai! Waktunya sedikit progres. Pelan-pelan saja.",
+            "Satu langkah kecil hari ini, yuk!",
+            "Aku siap menemani. Mulai sekarang, ya?"
+        ),
+        listOf(
+            "Hmm, tadi katanya mau dikerjakan?",
+            "Aku masih nunggu, lho. Daunku mulai layu.",
+            "Ditunda sebentar boleh, dilupakan jangan."
+        ),
+        listOf(
+            "Scroll bisa lama, satu habit saja tidak sempat?",
+            "Alasanmu sudah hafal. Sekarang giliran aksinya!",
+            "Yang maju cuma jamnya, progresmu diam."
+        ),
+        listOf(
+            "CUKUP REBAHANNYA! Bangun dan kerjakan sekarang!",
+            "Alarm ini lebih konsisten daripada kamu. Buktikan sebaliknya!",
+            "Nanti, nanti, nanti... tahu-tahu tahun depan. SEKARANG!"
+        )
     )
 
-    fun line(snooze: Boolean, seed: Int): String {
-        val list = if (snooze) snoozed else first
+    private val mascots = listOf(
+        R.drawable.mascot_0, R.drawable.mascot_1, R.drawable.mascot_2, R.drawable.mascot_3
+    )
+
+    fun title(level: Int) = titles[level.coerceIn(0, MAX_LEVEL)]
+
+    fun mascot(level: Int) = mascots[level.coerceIn(0, MAX_LEVEL)]
+
+    fun line(level: Int, seed: Int): String {
+        val list = lines[level.coerceIn(0, MAX_LEVEL)]
         return list[Math.floorMod(LocalDate.now().dayOfYear + seed, list.size)]
     }
 
@@ -43,7 +65,9 @@ object Pedas {
             .observeHabits(today.toString())
             .first()
             .filter { it.id !in archived && !it.doneToday && (it.daysMask and bit) != 0 }
-        return if (notifId == ReminderReceiver.NOTIFICATION_ID) pending.isNotEmpty()
-        else pending.any { HabitReminderReceiver.NOTIFICATION_ID_BASE + it.id.toInt() == notifId }
+        return if (notifId == ReminderReceiver.NOTIFICATION_ID) {
+            ReminderSettings.isEnabled(context) && pending.isNotEmpty()
+        } else pending.any { it.remindAt >= 0 && HabitReminderReceiver.NOTIFICATION_ID_BASE + it.id.toInt() == notifId
+        }
     }
 }
