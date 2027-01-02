@@ -181,7 +181,8 @@ internal fun GoalsTab(
         title = "Tempat impian",
         emptyHint = "Belum ada tempat. Tulis tempat yang ingin kamu kunjungi.",
         doneLabel = "Sudah dikunjungi",
-        openLabel = "Belum dikunjungi"
+        openLabel = "Belum dikunjungi",
+        groupDone = true
     ) else Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -384,7 +385,8 @@ private fun WishlistList(
     title: String = "Wishlist",
     emptyHint: String = "Belum ada wishlist. Tulis satu keinginanmu.",
     doneLabel: String = "Terwujud",
-    openLabel: String = "Belum terwujud"
+    openLabel: String = "Belum terwujud",
+    groupDone: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -407,7 +409,18 @@ private fun WishlistList(
         ) {
             // Lebar nomor ikut ukuran huruf, supaya "10." tidak terpotong ke baris bawah.
             val numberWidth = 32.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
-            wishes.forEachIndexed { i, wish ->
+            // Kelompokkan hanya tampilannya; indeks asli tetap dipakai untuk ubah dan hapus.
+            val order = if (groupDone) wishes.indices.sortedBy { wishes[it].done } else wishes.indices.toList()
+            order.forEachIndexed { pos, i -> androidx.compose.runtime.key(i) {
+                val wish = wishes[i]
+                if (groupDone && (pos == 0 || wishes[order[pos - 1]].done != wish.done)) {
+                    Text(
+                        if (wish.done) doneLabel else "Ingin dikunjungi",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurfaceVariant
+                    )
+                }
                 Box(Modifier.fillMaxWidth()) {
                     var menu by remember { mutableStateOf(false) }
                     var taps by remember { mutableIntStateOf(0) }
@@ -432,7 +445,7 @@ private fun WishlistList(
                         // Nomor sejajar dengan baris pertama; teks panjang turun rapi di sampingnya.
                         Row(Modifier.fillMaxWidth()) {
                             Text(
-                                "${i + 1}.",
+                                "${pos + 1}.",
                                 Modifier.width(numberWidth).alignByBaseline(),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.primary,
@@ -457,7 +470,7 @@ private fun WishlistList(
                     }
                 }
             }
-        }
+        } }
     }
 }
 
