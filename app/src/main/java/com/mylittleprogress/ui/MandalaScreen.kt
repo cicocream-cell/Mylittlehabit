@@ -53,7 +53,7 @@ private val iconRules = listOf(
     "tidur|istirahat" to "\uD83D\uDE34",
     "minum|air putih" to "\uD83D\uDCA7",
     "makan|sayur|buah|diet" to "\uD83E\uDD57",
-    "sehat|kesehatan" to "\uD83D\uDCAA",
+    "sehat|kesehatan" to "\u2695\uFE0F",
     "ibadah|sholat|salat|doa|ngaji|quran" to "\uD83E\uDD32",
     "baca|buku|belajar|kursus|kuliah|sekolah" to "\uD83D\uDCDA",
     "uang|keuangan|tabung|nabung|menabung|investasi|gaji" to "\uD83D\uDCB0",
@@ -65,7 +65,7 @@ private val iconRules = listOf(
     "rencana|goal|goals|target|resolusi|tujuan" to "\uD83C\uDFAF"
 ).map { (words, icon) -> Regex("\\b($words)", RegexOption.IGNORE_CASE) to icon }
 
-private val areaIcons = listOf("\uD83D\uDCAA", "\uD83E\uDD32", "\uD83D\uDCDA", "\uD83D\uDCB0", "\uD83C\uDFA8", "\uD83C\uDFE0", "\uD83E\uDD1D", "\uD83C\uDF31")
+private val areaIcons = listOf("\u2695\uFE0F", "\uD83E\uDD32", "\uD83D\uDCDA", "\uD83D\uDCB0", "\uD83C\uDFA8", "\uD83C\uDFE0", "\uD83E\uDD1D", "\uD83C\uDF31")
 
 private fun iconFor(text: String, fallback: String) =
     iconRules.firstOrNull { it.first.containsMatchIn(text) }?.second ?: fallback
