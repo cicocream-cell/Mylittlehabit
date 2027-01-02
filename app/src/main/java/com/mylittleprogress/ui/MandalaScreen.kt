@@ -106,9 +106,9 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
     }
     // Kebiasaan yang dicentang di Hari ini ikut menandai tindakan Mandala.
     LaunchedEffect(habits) {
-        val done = habits.filter { it.doneToday }.map { it.name.trim() }.toSet()
+        val done = habits.filter { it.doneToday }.map { it.name.trim().lowercase() }.toSet()
         for (a in 0..7) for (i in 0..7) {
-            if (data.optString("t$a$i").trim() in done && !data.optBoolean("d$a$i")) put("d$a$i", true)
+            if (data.optString("t$a$i").trim().lowercase() in done && !data.optBoolean("d$a$i")) put("d$a$i", true)
         }
     }
     fun filled(a: Int) = (0..7).filter { data.optString("t$a$it").isNotBlank() }
@@ -248,7 +248,7 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                         Text("Sudah dilakukan")
                     }
                     val action = data.optString(key).trim()
-                    val linked = habits.any { it.name == action }
+                    val linked = habits.any { it.name.equals(action, ignoreCase = true) }
                     OutlinedButton(enabled = !linked, onClick = { onMakeHabit(action) }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (linked) "Sudah ada di Hari ini" else "Jadikan kebiasaan")
                     }
