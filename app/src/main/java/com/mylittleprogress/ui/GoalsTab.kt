@@ -80,9 +80,7 @@ object GoalStore {
 
 @Composable
 internal fun GoalsTab(
-    modifier: Modifier = Modifier,
-    habits: List<com.mylittleprogress.data.HabitWithToday> = emptyList(),
-    onMakeHabit: (String) -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var goals by remember { mutableStateOf(GoalStore.load(context, GoalStore.GOALS)) }
@@ -164,7 +162,7 @@ internal fun GoalsTab(
     val canClaim = scores?.first?.qualifies == true && !claimed
 
     Column(modifier) {
-    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist", "Mandala"), tab) { tab = it }
+    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist"), tab) { tab = it }
     if (tab == 2) Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
         // Liburan adalah kategori di dalam Wishlist.
         FloatingPill(listOf("Keinginan", "Liburan"), wishTab) { wishTab = it }
@@ -189,10 +187,6 @@ internal fun GoalsTab(
         openLabel = "Belum dikunjungi",
         groupDone = true
         )
-    } else if (tab == 3) Column(
-        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)
-    ) {
-        MandalaCard(habits, onMakeHabit)
     } else Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
