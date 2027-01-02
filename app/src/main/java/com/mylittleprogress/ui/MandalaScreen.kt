@@ -19,7 +19,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -73,10 +76,10 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
     fun name(a: Int) = data.optString("n$a", areaNames[a])
     fun back() { if (area >= 0) { area = -1; cell = -1 } else open = false }
     val tiltScope = rememberCoroutineScope()
-    val tiltX = remember { Animatable(12f) }
+    val tiltX = remember { Animatable(6f) }
     val tiltY = remember { Animatable(0f) }
     fun rest() {
-        tiltScope.launch { tiltX.animateTo(12f, spring(dampingRatio = 0.4f)) }
+        tiltScope.launch { tiltX.animateTo(6f, spring(dampingRatio = 0.4f)) }
         tiltScope.launch { tiltY.animateTo(0f, spring(dampingRatio = 0.4f)) }
     }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -85,8 +88,19 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                 Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                TextButton(onClick = { back() }) { Text(if (area < 0) "Tutup" else "Kembali ke 8 area") }
-                Text(if (area < 0) "Mandala Resolusi 2027" else name(area), style = MaterialTheme.typography.headlineSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (area < 0) "Mandala 2027" else name(area),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    TextButton(onClick = { back() }) { Text(if (area < 0) "Tutup" else "Kembali") }
+                }
+                Text(
+                    if (area < 0) "Pilih area. Titik merah berarti ada prioritas."
+                    else "Ketuk tindakan untuk melingkarinya merah. Ketuk sekali lagi untuk menghapus lingkaran.",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Box(
                     Modifier
                         .pointerInput(Unit) {
@@ -121,9 +135,23 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                                 } else if (shown < 0) {
                                     val f = filled(i)
                                     val pct = if (f.isEmpty()) 0f else f.count { data.optBoolean("d$i$it") } / f.size.toFloat()
-                                    Cell(name(i), pct, false, m) { area = i; cell = -1 }
+                                    val urgent = f.any { data.optBoolean("p$i$it") && !data.optBoolean("d$i$it") }
+                                    Cell(name(i), pct, false, m, dot = urgent) { area = i; cell = -1 }
                                 } else {
-                                    Cell(data.optString("t$shown$i").ifBlank { "+" }, if (data.optBoolean("d$shown$i")) 1f else 0f, false, m) { cell = i }
+                                    val t = data.optString("t$shown$i")
+                                    val ok = t.isNotBlank() && data.optBoolean("d$shown$i")
+                                    val urgent = t.isNotBlank() && data.optBoolean("p$shown$i")
+                                    Cell(
+                                        if (ok) "✓ $t" else t.ifBlank { "+" }, if (ok) 1f else 0f, false, m,
+                                        circle = urgent && !ok, selected = cell == i
+                                    ) {
+                                        // Ketukan pertama melingkari, ketukan ulang pada kotak yang sama menghapus.
+                                        if (t.isNotBlank() && !ok) {
+                                            if (!urgent) put("p$shown$i", true)
+                                            else if (cell == i) put("p$shown$i", false)
+                                        }
+                                        cell = i
+                                    }
                                 }
                             }
                         }
@@ -143,13 +171,13 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                 )
                 if (area >= 0 && cell >= 0 && data.optString(key).isNotBlank()) {
                     val checked = data.optBoolean("d$area$cell")
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked, { Sfx.tick(context, it); put("d$area$cell", it) })
-                        Text("Sudah dilakukan")
-                    }
+                    Button(
+                        onClick = { Sfx.tick(context, !checked); put("d$area$cell", !checked) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (checked) "Batalkan selesai" else "✓ Selesai") }
                     val action = data.optString(key).trim()
                     val linked = habits.any { it.name == action }
-                    Button(enabled = !linked, onClick = { onMakeHabit(action) }) {
+                    OutlinedButton(enabled = !linked, onClick = { onMakeHabit(action) }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (linked) "Sudah ada di Hari ini" else "Jadikan kebiasaan")
                     }
                 }
@@ -159,7 +187,9 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
 }
 
 @Composable
-private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifier,
+    circle: Boolean = false, dot: Boolean = false, selected: Boolean = false, onClick: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
     val context = LocalContext.current
@@ -182,6 +212,7 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
             }
             .clip(RoundedCornerShape(12.dp))
             .background(if (core) colors.primary else colors.surfaceVariant)
+            .border(2.dp, if (selected) colors.primary else Color.Transparent, RoundedCornerShape(12.dp))
             .clickable(source, LocalIndication.current) {
                 Sfx.tap(context)
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -198,6 +229,14 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
             }
             .drawWithContent {
                 drawContent()
+                val red = Color(0xFFE53935)
+                if (circle) drawOval(
+                    red,
+                    topLeft = Offset(5.dp.toPx(), 5.dp.toPx()),
+                    size = Size(size.width - 10.dp.toPx(), size.height - 10.dp.toPx()),
+                    style = Stroke(3.dp.toPx())
+                )
+                if (dot) drawCircle(red, 5.dp.toPx(), Offset(size.width - 12.dp.toPx(), 12.dp.toPx()))
                 val p = burst.value
                 if (p < 1f) drawCircle(
                     if (core) colors.onPrimary else colors.primary,
@@ -208,11 +247,9 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
         contentAlignment = Alignment.Center
     ) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(fill).background(colors.primary.copy(alpha = 0.3f)))
-        // Sisi bawah balok.
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(6.dp).background(Color.Black.copy(alpha = 0.3f)))
         Text(
             text,
-            Modifier.padding(6.dp),
+            Modifier.padding(10.dp),
             color = if (core) colors.onPrimary else colors.onSurfaceVariant,
             style = MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.Center,
