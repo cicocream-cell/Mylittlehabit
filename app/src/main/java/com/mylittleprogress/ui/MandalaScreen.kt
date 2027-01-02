@@ -1,0 +1,152 @@
+package com.mylittleprogress.ui
+
+import android.content.Context
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.mylittleprogress.data.HabitWithToday
+import org.json.JSONObject
+
+internal object MandalaStore {
+    private fun prefs(c: Context) = c.getSharedPreferences("mandala", Context.MODE_PRIVATE)
+    fun load(c: Context) = runCatching { JSONObject(prefs(c).getString("data", "{}")!!) }.getOrDefault(JSONObject())
+    fun save(c: Context, data: JSONObject) = prefs(c).edit().putString("data", data.toString()).apply()
+}
+
+private val areaNames = listOf("Kesehatan", "Ibadah", "Belajar", "Keuangan", "Karya", "Keluarga", "Teman", "Diri")
+
+@Composable
+internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> Unit) {
+    val context = LocalContext.current
+    var data by remember { mutableStateOf(MandalaStore.load(context)) }
+    var open by remember { mutableStateOf(false) }
+    fun put(key: String, value: Any) {
+        data = JSONObject(data.toString()).put(key, value)
+        MandalaStore.save(context, data)
+    }
+    // Kebiasaan yang dicentang di Hari ini ikut menandai tindakan Mandala.
+    LaunchedEffect(habits) {
+        val done = habits.filter { it.doneToday }.map { it.name }.toSet()
+        for (a in 0..7) for (i in 0..7) {
+            if (data.optString("t$a$i") in done && !data.optBoolean("d$a$i")) put("d$a$i", true)
+        }
+    }
+    fun filled(a: Int) = (0..7).filter { data.optString("t$a$it").isNotBlank() }
+    val total = (0..7).sumOf { filled(it).size }
+    val done = (0..7).sumOf { a -> filled(a).count { data.optBoolean("d$a$it") } }
+    val progress by animateFloatAsState(if (total == 0) 0f else done / total.toFloat(), tween(800), label = "total")
+    Card(onClick = { open = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Mandala 2027", style = MaterialTheme.typography.titleMedium)
+            Text(data.optString("goal").ifBlank { "Ketuk untuk menulis resolusimu" })
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            Text("$done dari $total tindakan", style = MaterialTheme.typography.labelSmall)
+        }
+    }
+    if (!open) return
+    var area by remember { mutableIntStateOf(-1) }
+    var cell by remember { mutableIntStateOf(-1) }
+    fun name(a: Int) = data.optString("n$a", areaNames[a])
+    fun back() { if (area >= 0) { area = -1; cell = -1 } else open = false }
+    Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                TextButton(onClick = { back() }) { Text(if (area < 0) "Tutup" else "Kembali ke 8 area") }
+                Text(if (area < 0) "Mandala Resolusi 2027" else name(area), style = MaterialTheme.typography.headlineSmall)
+                AnimatedContent(
+                    targetState = area,
+                    transitionSpec = { (fadeIn(tween(300)) + scaleIn(initialScale = 0.8f)) togetherWith fadeOut(tween(150)) },
+                    label = "grid"
+                ) { shown ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (row in 0..2) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (col in 0..2) {
+                                val p = row * 3 + col
+                                val i = if (p > 4) p - 1 else p
+                                val m = Modifier.weight(1f).aspectRatio(1f)
+                                if (p == 4) {
+                                    val title = if (shown < 0) data.optString("goal").ifBlank { "Resolusi" } else name(shown)
+                                    Cell(title, 0f, true, m) { cell = -1 }
+                                } else if (shown < 0) {
+                                    val f = filled(i)
+                                    val pct = if (f.isEmpty()) 0f else f.count { data.optBoolean("d$i$it") } / f.size.toFloat()
+                                    Cell(name(i), pct, false, m) { area = i; cell = -1 }
+                                } else {
+                                    Cell(data.optString("t$shown$i").ifBlank { "+" }, if (data.optBoolean("d$shown$i")) 1f else 0f, false, m) { cell = i }
+                                }
+                            }
+                        }
+                    }
+                }
+                val key = when {
+                    area < 0 -> "goal"
+                    cell < 0 -> "n$area"
+                    else -> "t$area$cell"
+                }
+                OutlinedTextField(
+                    value = if (area >= 0 && cell < 0) name(area) else data.optString(key),
+                    onValueChange = { put(key, it.take(40)) },
+                    label = { Text(if (area < 0) "Tujuan utama" else if (cell < 0) "Nama area" else "Tindakan kecil") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (area >= 0 && cell >= 0 && data.optString(key).isNotBlank()) {
+                    val checked = data.optBoolean("d$area$cell")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked, { Sfx.tick(context, it); put("d$area$cell", it) })
+                        Text("Sudah dilakukan")
+                    }
+                    val action = data.optString(key).trim()
+                    val linked = habits.any { it.name == action }
+                    Button(enabled = !linked, onClick = { onMakeHabit(action) }) {
+                        Text(if (linked) "Sudah ada di Hari ini" else "Jadikan kebiasaan")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val size by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.4f), label = "press")
+    val fill by animateFloatAsState(progress, tween(700), label = "fill")
+    Box(
+        modifier.scale(size).clip(MaterialTheme.shapes.medium)
+            .background(if (core) colors.primary else colors.surfaceVariant)
+            .clickable(source, LocalIndication.current, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(fill).background(colors.primary.copy(alpha = 0.3f)))
+        Text(
+            text,
+            Modifier.padding(6.dp),
+            color = if (core) colors.onPrimary else colors.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}

@@ -78,7 +78,11 @@ object GoalStore {
 }
 
 @Composable
-internal fun GoalsTab(modifier: Modifier = Modifier) {
+internal fun GoalsTab(
+    modifier: Modifier = Modifier,
+    habits: List<com.mylittleprogress.data.HabitWithToday> = emptyList(),
+    onMakeHabit: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     var goals by remember { mutableStateOf(GoalStore.load(context, GoalStore.GOALS)) }
     var rewards by remember { mutableStateOf(GoalStore.load(context, GoalStore.REWARDS)) }
@@ -189,6 +193,7 @@ internal fun GoalsTab(modifier: Modifier = Modifier) {
             TextButton(onClick = { if (tab == 0) monthOffset++ else year++ }) { Text("Berikutnya \u203A") }
         }
 
+        if (tab == 1) MandalaCard(habits, onMakeHabit)
         SectionTitle(if (tab == 0) "Target bulan ini" else "Target tahun ini") { adding = key }
         if (shown.isEmpty()) Hint("Belum ada target untuk $periodName.")
         shown.forEach { (i, goal) ->
