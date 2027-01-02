@@ -9,6 +9,8 @@ import kotlin.system.exitProcess
 class MyApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Fitur Mandala sudah dihapus: bersihkan data lamanya.
+        deleteSharedPreferences("mandala")
         Thread.setDefaultUncaughtExceptionHandler { _, e ->
             try {
                 val trace = Log.getStackTraceString(e).take(8000)
