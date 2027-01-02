@@ -158,6 +158,7 @@ object BackupManager {
         root.put(GoalStore.MONTHLY, GoalStore.toJson(app, GoalStore.MONTHLY))
         root.put(GoalStore.YEARLY_REWARDS, GoalStore.toJson(app, GoalStore.YEARLY_REWARDS))
         root.put(GoalStore.WISHLIST, GoalStore.toJson(app, GoalStore.WISHLIST))
+        root.put(GoalStore.PLACES, GoalStore.toJson(app, GoalStore.PLACES))
         root.put("mandala", MandalaStore.load(app))
         root.put("categories", categoriesJson)
         root.put("habits", habitsJson)
@@ -314,6 +315,7 @@ object BackupManager {
             val yearRewards = root.optJSONArray(GoalStore.YEARLY_REWARDS)?.let { GoalStore.parse(it) }
 
             val wishlist = root.optJSONArray(GoalStore.WISHLIST)?.let { GoalStore.parse(it) }
+            val places = root.optJSONArray(GoalStore.PLACES)?.let { GoalStore.parse(it) }
             val mandala = root.optJSONObject("mandala")
 
             // Mulai mengganti data. Satu transaksi: berhasil semua, atau tidak berubah sama sekali.
@@ -384,6 +386,7 @@ object BackupManager {
             monthly?.let { GoalStore.save(app, GoalStore.MONTHLY, it) }
             yearRewards?.let { GoalStore.save(app, GoalStore.YEARLY_REWARDS, it) }
             wishlist?.let { GoalStore.save(app, GoalStore.WISHLIST, it) }
+            places?.let { GoalStore.save(app, GoalStore.PLACES, it) }
             mandala?.let { MandalaStore.save(app, it) }
 
             if (oldArchivedIds != null) {

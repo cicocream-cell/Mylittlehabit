@@ -54,6 +54,7 @@ object GoalStore {
     const val MONTHLY = "monthly_plans"
     const val YEARLY_REWARDS = "yearly_rewards"
     const val WISHLIST = "wishlist"
+    const val PLACES = "places"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("goals_2027", Context.MODE_PRIVATE)
@@ -98,7 +99,9 @@ internal fun GoalsTab(
     var plans by remember { mutableStateOf(GoalStore.load(context, GoalStore.MONTHLY)) }
     var yearRewards by remember { mutableStateOf(GoalStore.load(context, GoalStore.YEARLY_REWARDS)) }
     var wishes by remember { mutableStateOf(GoalStore.load(context, GoalStore.WISHLIST)) }
+    var places by remember { mutableStateOf(GoalStore.load(context, GoalStore.PLACES)) }
     fun itemsOf(key: String) = when (key) {
+        GoalStore.PLACES -> places
         GoalStore.WISHLIST -> wishes
         GoalStore.YEARLY_REWARDS -> yearRewards
         GoalStore.GOALS -> goals
@@ -106,6 +109,10 @@ internal fun GoalsTab(
         else -> plans
     }
     fun saveItems(key: String, list: List<GoalItem>) = when (key) {
+        GoalStore.PLACES -> {
+            places = list
+            GoalStore.save(context, GoalStore.PLACES, list)
+        }
         GoalStore.WISHLIST -> {
             wishes = list
             GoalStore.save(context, GoalStore.WISHLIST, list)
@@ -156,7 +163,7 @@ internal fun GoalsTab(
     val canClaim = scores?.first?.qualifies == true && !claimed
 
     Column(modifier) {
-    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist"), tab) { tab = it }
+    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist", "Liburan"), tab) { tab = it }
     if (tab == 2) WishlistList(
         wishes = wishes,
         onAdd = { adding = GoalStore.WISHLIST },
@@ -164,6 +171,17 @@ internal fun GoalsTab(
         onEdit = { i -> editing = GoalStore.WISHLIST to i },
         onDelete = { i -> saveItems(GoalStore.WISHLIST, wishes.filterIndexed { j, _ -> i != j }) },
         modifier = Modifier.weight(1f).padding(vertical = 8.dp)
+    ) else if (tab == 3) WishlistList(
+        wishes = places,
+        onAdd = { adding = GoalStore.PLACES },
+        onToggle = { i -> saveItems(GoalStore.PLACES, places.mapIndexed { j, w -> if (i == j) w.copy(done = !w.done) else w }) },
+        onEdit = { i -> editing = GoalStore.PLACES to i },
+        onDelete = { i -> saveItems(GoalStore.PLACES, places.filterIndexed { j, _ -> i != j }) },
+        modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+        title = "Tempat impian",
+        emptyHint = "Belum ada tempat. Tulis tempat yang ingin kamu kunjungi.",
+        doneLabel = "Sudah dikunjungi",
+        openLabel = "Belum dikunjungi"
     ) else Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -320,6 +338,7 @@ internal fun GoalsTab(
                 GoalStore.REWARDS -> "Hadiah bulanan baru"
                 GoalStore.YEARLY_REWARDS -> "Hadiah tahunan baru"
                 GoalStore.WISHLIST -> "Wishlist baru"
+                GoalStore.PLACES -> "Tempat baru"
                 else -> "Target baru"
             },
             initial = "",
@@ -361,18 +380,22 @@ private fun WishlistList(
     onToggle: (Int) -> Unit,
     onEdit: (Int) -> Unit,
     onDelete: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    title: String = "Wishlist",
+    emptyHint: String = "Belum ada wishlist. Tulis satu keinginanmu.",
+    doneLabel: String = "Terwujud",
+    openLabel: String = "Belum terwujud"
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     Column(modifier) {
-        SectionTitle("Wishlist ${wishes.count { it.done }}/${wishes.size}", onAdd)
+        SectionTitle("$title ${wishes.count { it.done }}/${wishes.size}", onAdd)
         if (wishes.isEmpty()) {
-            Hint("Belum ada wishlist. Tulis satu keinginanmu.")
+            Hint(emptyHint)
             return@Column
         }
         Text(
-            "Ketuk: tandai terwujud. Tekan lama: ubah atau hapus.",
+            "Ketuk: tandai ${doneLabel.lowercase()}. Tekan lama: ubah atau hapus.",
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant
         )
@@ -402,7 +425,7 @@ private fun WishlistList(
                                 onLongClickLabel = "Ubah atau hapus",
                                 onLongClick = { menu = true }
                             )
-                            .semantics { stateDescription = if (wish.done) "Terwujud" else "Belum terwujud" }
+                            .semantics { stateDescription = if (wish.done) doneLabel else openLabel }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
