@@ -156,7 +156,7 @@ internal fun GoalsTab(
     val canClaim = scores?.first?.qualifies == true && !claimed
 
     Column(modifier) {
-    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist"), tab) { tab = it }
+    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist", "Mandala"), tab) { tab = it }
     if (tab == 2) WishlistList(
         wishes = wishes,
         onAdd = { adding = GoalStore.WISHLIST },
@@ -164,7 +164,7 @@ internal fun GoalsTab(
         onEdit = { i -> editing = GoalStore.WISHLIST to i },
         onDelete = { i -> saveItems(GoalStore.WISHLIST, wishes.filterIndexed { j, _ -> i != j }) },
         modifier = Modifier.weight(1f).padding(vertical = 8.dp)
-    ) else Column(
+    ) else if (tab == 3) MandalaPage(habits, onMakeHabit, Modifier.weight(1f)) else Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -193,7 +193,6 @@ internal fun GoalsTab(
             TextButton(onClick = { if (tab == 0) monthOffset++ else year++ }) { Text("Berikutnya \u203A") }
         }
 
-        if (tab == 1) MandalaCard(habits, onMakeHabit)
         SectionTitle(if (tab == 0) "Target bulan ini" else "Target tahun ini") { adding = key }
         if (shown.isEmpty()) Hint("Belum ada target untuk $periodName.")
         shown.forEach { (i, goal) ->
