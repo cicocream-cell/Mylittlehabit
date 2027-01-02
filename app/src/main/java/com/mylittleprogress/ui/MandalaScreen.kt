@@ -29,9 +29,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mylittleprogress.data.HabitWithToday
@@ -44,6 +46,29 @@ internal object MandalaStore {
 }
 
 private val areaNames = listOf("Kesehatan", "Ibadah", "Belajar", "Keuangan", "Karya", "Keluarga", "Teman", "Diri")
+
+// Urutan penting: kata yang lebih khusus ditaruh lebih dulu.
+private val iconRules = listOf(
+    "olahraga|lari|jogging|gym|senam" to "\uD83C\uDFC3",
+    "tidur|istirahat" to "\uD83D\uDE34",
+    "minum|air putih" to "\uD83D\uDCA7",
+    "makan|sayur|buah|diet" to "\uD83E\uDD57",
+    "sehat|kesehatan" to "\uD83D\uDCAA",
+    "ibadah|sholat|salat|doa|ngaji|quran" to "\uD83E\uDD32",
+    "baca|buku|belajar|kursus|kuliah|sekolah" to "\uD83D\uDCDA",
+    "uang|keuangan|tabung|nabung|menabung|investasi|gaji" to "\uD83D\uDCB0",
+    "karya|karir|kerja|bisnis|usaha|proyek|konten" to "\uD83C\uDFA8",
+    "family|keluarga|orang tua|ibu|ayah|anak" to "\uD83C\uDFE0",
+    "teman|pertemanan|sahabat" to "\uD83E\uDD1D",
+    "liburan|jalan-jalan|travel" to "\u2708\uFE0F",
+    "diri|self" to "\uD83C\uDF31",
+    "rencana|goal|goals|target|resolusi|tujuan" to "\uD83C\uDFAF"
+).map { (words, icon) -> Regex("\\b($words)", RegexOption.IGNORE_CASE) to icon }
+
+private val areaIcons = listOf("\uD83D\uDCAA", "\uD83E\uDD32", "\uD83D\uDCDA", "\uD83D\uDCB0", "\uD83C\uDFA8", "\uD83C\uDFE0", "\uD83E\uDD1D", "\uD83C\uDF31")
+
+private fun iconFor(text: String, fallback: String) =
+    iconRules.firstOrNull { it.first.containsMatchIn(text) }?.second ?: fallback
 
 @Composable
 internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> Unit) {
@@ -145,19 +170,21 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                                 val m = Modifier.weight(1f).aspectRatio(1f)
                                 if (p == 4) {
                                     val title = if (shown < 0) data.optString("goal").ifBlank { "Resolusi" } else name(shown)
-                                    Cell(title, 0f, true, m) { cell = -1 }
+                                    val icon = if (shown < 0) "\uD83C\uDFAF" else iconFor(title, areaIcons[shown])
+                                    Cell(title, 0f, true, m, icon = icon) { cell = -1 }
                                 } else if (shown < 0) {
                                     val f = filled(i)
                                     val pct = if (f.isEmpty()) 0f else f.count { data.optBoolean("d$i$it") } / f.size.toFloat()
                                     val urgent = f.any { data.optBoolean("p$i$it") && !data.optBoolean("d$i$it") }
-                                    Cell(name(i), pct, false, m, dot = urgent) { area = i; cell = -1 }
+                                    Cell(name(i), pct, false, m, icon = iconFor(name(i), areaIcons[i]), dot = urgent) { area = i; cell = -1 }
                                 } else {
                                     val t = data.optString("t$shown$i")
                                     val ok = t.isNotBlank() && data.optBoolean("d$shown$i")
                                     val urgent = t.isNotBlank() && data.optBoolean("p$shown$i")
                                     Cell(
                                         if (ok) "✓ $t" else t.ifBlank { "+" }, if (ok) 1f else 0f, false, m,
-                                        circle = urgent && !ok, selected = cell == i
+                                        circle = urgent && !ok, selected = cell == i,
+                                        icon = if (t.isBlank()) null else iconFor(t, iconFor(name(shown), areaIcons[shown]))
                                     ) {
                                         // Ketukan pertama melingkari, ketukan ulang pada kotak yang sama menghapus.
                                         if (t.isNotBlank() && !ok) {
@@ -207,7 +234,7 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
 
 @Composable
 private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifier,
-    circle: Boolean = false, dot: Boolean = false, selected: Boolean = false, onClick: () -> Unit
+    circle: Boolean = false, dot: Boolean = false, selected: Boolean = false, icon: String? = null, onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val cellShape = MaterialTheme.shapes.medium
@@ -267,14 +294,31 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
         contentAlignment = Alignment.Center
     ) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(fill).background(colors.primary.copy(alpha = 0.3f)))
-        Text(
-            text,
-            Modifier.padding(10.dp),
-            color = if (core) colors.onPrimary else colors.onSurface,
-            style = MaterialTheme.typography.labelMedium,
-            textAlign = TextAlign.Center,
-            maxLines = 4,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(
+            Modifier.fillMaxSize().padding(6.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (icon != null) Text(icon, fontSize = 24.sp, lineHeight = 30.sp)
+            // Huruf mengecil sampai teks muat tanpa terpotong atau putus di tengah kata.
+            val density = LocalDensity.current
+            var size by remember(text, density) { mutableStateOf(13.sp) }
+            Text(
+                text,
+                Modifier.weight(1f, fill = false),
+                color = if (core) colors.onPrimary else colors.onSurface,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = size, lineHeight = size * 1.2f),
+                textAlign = TextAlign.Center,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { layout ->
+                    val midWord = (0 until layout.lineCount - 1).any {
+                        val end = layout.getLineEnd(it)
+                        end in 1 until text.length && !text[end - 1].isWhitespace() && !text[end].isWhitespace()
+                    }
+                    val cut = layout.hasVisualOverflow || layout.isLineEllipsized(layout.lineCount - 1)
+                    if ((midWord || cut) && size.value > 8f) size = (size.value - 1f).sp
+                }
+            )
+        }
     }
 }
