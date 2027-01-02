@@ -13,8 +13,8 @@ android {
         applicationId = "com.mylittleprogress"
         minSdk = 26
         targetSdk = 36
-        versionCode = 33
-        versionName = "4.1"
+        versionCode = 34
+        versionName = "4.2"
     }
 
     signingConfigs {

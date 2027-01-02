@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,7 +22,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -49,6 +50,18 @@ private val areaNames = listOf("Kesehatan", "Ibadah", "Belajar", "Keuangan", "Ka
 
 // Urutan penting: kata yang lebih khusus ditaruh lebih dulu.
 private val iconRules = listOf(
+    "sholat|salat|shalat" to "\uD83D\uDD4C",
+    "rawatib|rawwatib|dhuha|sunnah" to "\uD83E\uDDCE",
+    "dzikir|zikir|tasbih" to "\uD83D\uDCFF",
+    "tahajud|tahajjud|witir" to "\uD83C\uDF19",
+    "ngaji|mengaji|quran|al-quran|tilawah" to "\uD83D\uDCD6",
+    "produk digital|website|aplikasi|coding|ngoding" to "\uD83D\uDCBB",
+    "public speaking|presentasi|pidato" to "\uD83C\uDFA4",
+    "problem solving|logika" to "\uD83E\uDDE9",
+    "ai\\b|artificial" to "\uD83E\uDD16",
+    "edit|editing" to "\u2702\uFE0F",
+    "video|animasi" to "\uD83C\uDFAC",
+    "inggris|english|bahasa" to "\uD83D\uDD24",
     "olahraga|lari|jogging|gym|senam" to "\uD83C\uDFC3",
     "tidur|istirahat" to "\uD83D\uDE34",
     "minum|air putih" to "\uD83D\uDCA7",
@@ -70,20 +83,32 @@ private val areaIcons = listOf("\u2695\uFE0F", "\uD83E\uDD32", "\uD83D\uDCDA", "
 private fun iconFor(text: String, fallback: String) =
     iconRules.firstOrNull { it.first.containsMatchIn(text) }?.second ?: fallback
 
+// Emoji di awal teks dipakai sebagai ikon pilihan sendiri.
+private fun splitIcon(text: String): Pair<String?, String> {
+    val t = text.trim()
+    val head = t.takeWhile { !it.isLetterOrDigit() && !it.isWhitespace() }
+    val emoji = head.any { it.isSurrogate() || Character.getType(it) == Character.OTHER_SYMBOL.toInt() }
+    return if (emoji) head to t.drop(head.length).trim() else null to t
+}
+
+// Batas 40 karakter tanpa membelah emoji di ujung teks.
+private fun limit(text: String) =
+    text.take(40).let { if (it.isNotEmpty() && it.last().isHighSurrogate()) it.dropLast(1) else it }
+
 @Composable
 internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> Unit) {
     val context = LocalContext.current
     var data by remember { mutableStateOf(MandalaStore.load(context)) }
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     fun put(key: String, value: Any) {
         data = JSONObject(data.toString()).put(key, value)
         MandalaStore.save(context, data)
     }
     // Kebiasaan yang dicentang di Hari ini ikut menandai tindakan Mandala.
     LaunchedEffect(habits) {
-        val done = habits.filter { it.doneToday }.map { it.name }.toSet()
+        val done = habits.filter { it.doneToday }.map { it.name.trim() }.toSet()
         for (a in 0..7) for (i in 0..7) {
-            if (data.optString("t$a$i") in done && !data.optBoolean("d$a$i")) put("d$a$i", true)
+            if (data.optString("t$a$i").trim() in done && !data.optBoolean("d$a$i")) put("d$a$i", true)
         }
     }
     fun filled(a: Int) = (0..7).filter { data.optString("t$a$it").isNotBlank() }
@@ -102,15 +127,13 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
         }
     }
     if (!open) return
-    var area by remember { mutableIntStateOf(-1) }
-    var cell by remember { mutableIntStateOf(-1) }
-    fun name(a: Int) = data.optString("n$a", areaNames[a])
+    var area by rememberSaveable { mutableIntStateOf(-1) }
+    var cell by rememberSaveable { mutableIntStateOf(-1) }
+    fun name(a: Int) = data.optString("n$a").ifBlank { areaNames[a] }
     fun back() { if (area >= 0) { area = -1; cell = -1 } else open = false }
     val tiltScope = rememberCoroutineScope()
-    val tiltX = remember { Animatable(0f) }
     val tiltY = remember { Animatable(0f) }
     fun rest() {
-        tiltScope.launch { tiltX.animateTo(0f, spring(dampingRatio = 0.4f)) }
         tiltScope.launch { tiltY.animateTo(0f, spring(dampingRatio = 0.4f)) }
     }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -143,16 +166,12 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                 Box(
                     Modifier
                         .pointerInput(Unit) {
-                            detectDragGestures(onDragEnd = { rest() }, onDragCancel = { rest() }) { change, drag ->
+                            detectHorizontalDragGestures(onDragEnd = { rest() }, onDragCancel = { rest() }) { change, drag ->
                                 change.consume()
-                                tiltScope.launch {
-                                    tiltX.snapTo((tiltX.value - drag.y / 8f).coerceIn(-30f, 35f))
-                                    tiltY.snapTo((tiltY.value + drag.x / 8f).coerceIn(-35f, 35f))
-                                }
+                                tiltScope.launch { tiltY.snapTo((tiltY.value + drag / 8f).coerceIn(-35f, 35f)) }
                             }
                         }
                         .graphicsLayer {
-                            rotationX = tiltX.value
                             rotationY = tiltY.value
                             cameraDistance = 10f * density
                         }
@@ -182,7 +201,7 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                                     val ok = t.isNotBlank() && data.optBoolean("d$shown$i")
                                     val urgent = t.isNotBlank() && data.optBoolean("p$shown$i")
                                     Cell(
-                                        if (ok) "✓ $t" else t.ifBlank { "+" }, if (ok) 1f else 0f, false, m,
+                                        t.ifBlank { "+" }, if (ok) 1f else 0f, false, m, done = ok,
                                         circle = urgent && !ok, selected = cell == i,
                                         icon = if (t.isBlank()) null else iconFor(t, iconFor(name(shown), areaIcons[shown]))
                                     ) {
@@ -205,8 +224,16 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                     else -> "t$area$cell"
                 }
                 OutlinedTextField(
-                    value = if (area >= 0 && cell < 0) name(area) else data.optString(key),
-                    onValueChange = { put(key, it.take(40)) },
+                    value = if (area >= 0 && cell < 0) data.optString(key, areaNames[area]) else data.optString(key),
+                    onValueChange = {
+                        put(key, limit(it))
+                        // Kotak yang dikosongkan tidak mewariskan tanda selesai atau prioritas.
+                        if (area >= 0 && cell >= 0 && it.isBlank()) {
+                            put("d$area$cell", false)
+                            put("p$area$cell", false)
+                        }
+                    },
+                    supportingText = { Text("Awali dengan emoji untuk memilih ikon sendiri") },
                     label = { Text(if (area < 0) "Tujuan utama" else if (cell < 0) "Nama area" else "Tindakan kecil") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -234,7 +261,7 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
 
 @Composable
 private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifier,
-    circle: Boolean = false, dot: Boolean = false, selected: Boolean = false, icon: String? = null, onClick: () -> Unit
+    circle: Boolean = false, dot: Boolean = false, selected: Boolean = false, icon: String? = null, done: Boolean = false, onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val cellShape = MaterialTheme.shapes.medium
@@ -299,12 +326,15 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (icon != null) Text(icon, fontSize = 24.sp, lineHeight = 30.sp)
+            val (own, name) = splitIcon(text)
+            val shownIcon = own ?: icon
+            if (shownIcon != null) Text(shownIcon, fontSize = 24.sp, lineHeight = 30.sp)
+            val label = if (done) "\u2713 $name".trim() else name
             // Huruf mengecil sampai teks muat tanpa terpotong atau putus di tengah kata.
             val density = LocalDensity.current
-            var size by remember(text, density) { mutableStateOf(13.sp) }
-            Text(
-                text,
+            var size by remember(label, density) { mutableStateOf(13.sp) }
+            if (label.isNotEmpty()) Text(
+                label,
                 Modifier.weight(1f, fill = false),
                 color = if (core) colors.onPrimary else colors.onSurface,
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = size, lineHeight = size * 1.2f),
@@ -313,7 +343,7 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
                 onTextLayout = { layout ->
                     val midWord = (0 until layout.lineCount - 1).any {
                         val end = layout.getLineEnd(it)
-                        end in 1 until text.length && !text[end - 1].isWhitespace() && !text[end].isWhitespace()
+                        end in 1 until label.length && !label[end - 1].isWhitespace() && !label[end].isWhitespace()
                     }
                     val cut = layout.hasVisualOverflow || layout.isLineEllipsized(layout.lineCount - 1)
                     if ((midWord || cut) && size.value > 8f) size = (size.value - 1f).sp
