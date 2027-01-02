@@ -38,6 +38,7 @@ internal fun FloatingPill(labels: List<String>, selected: Int, onSelect: (Int) -
                             Text(
                                 label,
                                 maxLines = 1,
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = if (selected == i) colors.onPrimary else colors.onSurfaceVariant
                             )
