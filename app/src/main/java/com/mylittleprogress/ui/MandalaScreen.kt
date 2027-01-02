@@ -7,7 +7,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -66,7 +65,10 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
     val total = (0..7).sumOf { filled(it).size }
     val done = (0..7).sumOf { a -> filled(a).count { data.optBoolean("d$a$it") } }
     val progress by animateFloatAsState(if (total == 0) 0f else done / total.toFloat(), tween(800), label = "total")
-    Card(onClick = { Sfx.tap(context); open = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Card(onClick = { Sfx.tap(context); open = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).flipIn(0),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Mandala 2027", style = MaterialTheme.typography.titleMedium)
             Text(data.optString("goal").ifBlank { "Ketuk untuk menulis resolusimu" })
@@ -80,10 +82,10 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
     fun name(a: Int) = data.optString("n$a", areaNames[a])
     fun back() { if (area >= 0) { area = -1; cell = -1 } else open = false }
     val tiltScope = rememberCoroutineScope()
-    val tiltX = remember { Animatable(6f) }
+    val tiltX = remember { Animatable(0f) }
     val tiltY = remember { Animatable(0f) }
     fun rest() {
-        tiltScope.launch { tiltX.animateTo(6f, spring(dampingRatio = 0.4f)) }
+        tiltScope.launch { tiltX.animateTo(0f, spring(dampingRatio = 0.4f)) }
         tiltScope.launch { tiltY.animateTo(0f, spring(dampingRatio = 0.4f)) }
     }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -94,22 +96,24 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
             cell = -1
         }
         Surface(Modifier.fillMaxSize()) {
+        AppBackground(Modifier.fillMaxSize()) {
             Column(
                 Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (area < 0) "Mandala 2027" else name(area),
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    TextButton(onClick = { back() }) { Text(if (area < 0) "Tutup" else "Kembali") }
-                }
+                val list = (if (area < 0) (0..7).toList() else listOf(area)).flatMap { x -> filled(x).map { "$x$it" } }
+                val finished = list.count { data.optBoolean("d$it") }
+                MenuHeader(
+                    title = if (area < 0) "Mandala 2027" else name(area),
+                    subtitle = "$finished dari ${list.size} tindakan selesai",
+                    progress = if (list.isEmpty()) 0f else finished / list.size.toFloat(),
+                    action = { TextButton(onClick = { back() }) { Text(if (area < 0) "Tutup" else "Kembali") } }
+                )
                 Text(
                     if (area < 0) "Pilih area. Titik merah berarti ada prioritas."
                     else "Ketuk tindakan untuk melingkarinya merah. Ketuk sekali lagi untuk menghapus lingkaran.",
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Box(
                     Modifier
@@ -197,6 +201,7 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                 }
             }
         }
+        }
     }
 }
 
@@ -205,6 +210,7 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
     circle: Boolean = false, dot: Boolean = false, selected: Boolean = false, onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val cellShape = MaterialTheme.shapes.medium
     val source = remember { MutableInteractionSource() }
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -222,11 +228,11 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
                 rotationY = spin.value
                 cameraDistance = 12f * density
                 shadowElevation = (if (pressed) 2.dp else 10.dp).toPx()
-                shape = RoundedCornerShape(12.dp)
+                shape = cellShape
             }
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (core) colors.primary else colors.surfaceVariant)
-            .border(2.dp, if (selected) colors.primary else Color.Transparent, RoundedCornerShape(12.dp))
+            .clip(cellShape)
+            .background(if (core) colors.primary else colors.surface)
+            .border(2.dp, if (selected) colors.primary else Color.Transparent, cellShape)
             .clickable(source, LocalIndication.current) {
                 Sfx.tap(context)
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -264,7 +270,7 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
         Text(
             text,
             Modifier.padding(10.dp),
-            color = if (core) colors.onPrimary else colors.onSurfaceVariant,
+            color = if (core) colors.onPrimary else colors.onSurface,
             style = MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.Center,
             maxLines = 4,
