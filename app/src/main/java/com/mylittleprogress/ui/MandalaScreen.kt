@@ -13,6 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -51,7 +55,7 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
     val total = (0..7).sumOf { filled(it).size }
     val done = (0..7).sumOf { a -> filled(a).count { data.optBoolean("d$a$it") } }
     val progress by animateFloatAsState(if (total == 0) 0f else done / total.toFloat(), tween(800), label = "total")
-    Card(onClick = { open = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Card(onClick = { Sfx.tap(context); open = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Mandala 2027", style = MaterialTheme.typography.titleMedium)
             Text(data.optString("goal").ifBlank { "Ketuk untuk menulis resolusimu" })
@@ -129,13 +133,34 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
 private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val burst = remember { Animatable(1f) }
     val pressed by source.collectIsPressedAsState()
-    val size by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.4f), label = "press")
+    val press by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.4f), label = "press")
     val fill by animateFloatAsState(progress, tween(700), label = "fill")
     Box(
-        modifier.scale(size).clip(MaterialTheme.shapes.medium)
+        modifier.scale(press).clip(MaterialTheme.shapes.medium)
             .background(if (core) colors.primary else colors.surfaceVariant)
-            .clickable(source, LocalIndication.current, onClick = onClick),
+            .clickable(source, LocalIndication.current) {
+                Sfx.tap(context)
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                scope.launch {
+                    burst.snapTo(0f)
+                    burst.animateTo(1f, tween(450))
+                }
+                onClick()
+            }
+            .drawWithContent {
+                drawContent()
+                val p = burst.value
+                if (p < 1f) drawCircle(
+                    if (core) colors.onPrimary else colors.primary,
+                    radius = size.maxDimension * p,
+                    alpha = 0.35f * (1f - p)
+                )
+            },
         contentAlignment = Alignment.Center
     ) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(fill).background(colors.primary.copy(alpha = 0.3f)))
