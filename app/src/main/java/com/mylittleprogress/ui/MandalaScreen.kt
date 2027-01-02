@@ -131,11 +131,6 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
     var cell by rememberSaveable { mutableIntStateOf(-1) }
     fun name(a: Int) = data.optString("n$a").ifBlank { areaNames[a] }
     fun back() { if (area >= 0) { area = -1; cell = -1 } else open = false }
-    val tiltScope = rememberCoroutineScope()
-    val tiltY = remember { Animatable(0f) }
-    fun rest() {
-        tiltScope.launch { tiltY.animateTo(0f, spring(dampingRatio = 0.4f)) }
-    }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val focus = LocalFocusManager.current
         fun finishTyping() {
@@ -144,7 +139,7 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
             cell = -1
         }
         Surface(Modifier.fillMaxSize()) {
-        AppBackground(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -163,19 +158,7 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Box(
-                    Modifier
-                        .pointerInput(Unit) {
-                            detectHorizontalDragGestures(onDragEnd = { rest() }, onDragCancel = { rest() }) { change, drag ->
-                                change.consume()
-                                tiltScope.launch { tiltY.snapTo((tiltY.value + drag / 8f).coerceIn(-35f, 35f)) }
-                            }
-                        }
-                        .graphicsLayer {
-                            rotationY = tiltY.value
-                            cameraDistance = 10f * density
-                        }
-                ) {
+                Box {
                 AnimatedContent(
                     targetState = area,
                     transitionSpec = { (fadeIn(tween(300)) + scaleIn(initialScale = 0.8f)) togetherWith fadeOut(tween(150)) },
@@ -268,9 +251,6 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
     val source = remember { MutableInteractionSource() }
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val burst = remember { Animatable(1f) }
-    val spin = remember { Animatable(0f) }
     val pressed by source.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.4f), label = "press")
     val fill by animateFloatAsState(progress, tween(700), label = "fill")
@@ -279,9 +259,7 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
             .graphicsLayer {
                 scaleX = press
                 scaleY = press
-                rotationY = spin.value
-                cameraDistance = 12f * density
-                shadowElevation = (if (pressed) 2.dp else 10.dp).toPx()
+                shadowElevation = 2.dp.toPx()
                 shape = cellShape
             }
             .clip(cellShape)
@@ -290,15 +268,6 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
             .clickable(source, LocalIndication.current) {
                 Sfx.tap(context)
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                scope.launch {
-                    burst.snapTo(0f)
-                    burst.animateTo(1f, tween(450))
-                }
-                scope.launch {
-                    spin.snapTo(0f)
-                    spin.animateTo(360f, tween(450))
-                    spin.snapTo(0f)
-                }
                 onClick()
             }
             .drawWithContent {
@@ -311,12 +280,6 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
                     style = Stroke(3.dp.toPx())
                 )
                 if (dot) drawCircle(red, 5.dp.toPx(), Offset(size.width - 12.dp.toPx(), 12.dp.toPx()))
-                val p = burst.value
-                if (p < 1f) drawCircle(
-                    if (core) colors.onPrimary else colors.primary,
-                    radius = size.maxDimension * p,
-                    alpha = 0.35f * (1f - p)
-                )
             },
         contentAlignment = Alignment.Center
     ) {
