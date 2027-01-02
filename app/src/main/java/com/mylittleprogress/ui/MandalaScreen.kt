@@ -1,6 +1,7 @@
 package com.mylittleprogress.ui
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -96,10 +97,12 @@ private fun limit(text: String) =
     text.take(40).let { if (it.isNotEmpty() && it.last().isHighSurrogate()) it.dropLast(1) else it }
 
 @Composable
-internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> Unit) {
+internal fun MandalaPage(habits: List<HabitWithToday>, onMakeHabit: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
     var data by remember { mutableStateOf(MandalaStore.load(context)) }
-    var open by rememberSaveable { mutableStateOf(false) }
+    var area by rememberSaveable { mutableIntStateOf(-1) }
+    var cell by rememberSaveable { mutableIntStateOf(-1) }
     fun put(key: String, value: Any) {
         data = JSONObject(data.toString()).put(key, value)
         MandalaStore.save(context, data)
@@ -112,100 +115,83 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
         }
     }
     fun filled(a: Int) = (0..7).filter { data.optString("t$a$it").isNotBlank() }
-    val total = (0..7).sumOf { filled(it).size }
-    val done = (0..7).sumOf { a -> filled(a).count { data.optBoolean("d$a$it") } }
-    val progress by animateFloatAsState(if (total == 0) 0f else done / total.toFloat(), tween(800), label = "total")
-    Card(onClick = { Sfx.tap(context); open = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).flipIn(0),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Mandala 2027", style = MaterialTheme.typography.titleMedium)
-            Text(data.optString("goal").ifBlank { "Ketuk untuk menulis resolusimu" })
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-            Text("$done dari $total tindakan", style = MaterialTheme.typography.labelSmall)
-        }
-    }
-    if (!open) return
-    var area by rememberSaveable { mutableIntStateOf(-1) }
-    var cell by rememberSaveable { mutableIntStateOf(-1) }
     fun name(a: Int) = data.optString("n$a").ifBlank { areaNames[a] }
-    fun back() { if (area >= 0) { area = -1; cell = -1 } else open = false }
-    Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val focus = LocalFocusManager.current
-        fun finishTyping() {
-            Sfx.tap(context)
-            focus.clearFocus()
-            cell = -1
-        }
-        Surface(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                val list = (if (area < 0) (0..7).toList() else listOf(area)).flatMap { x -> filled(x).map { "$x$it" } }
-                val finished = list.count { data.optBoolean("d$it") }
-                MenuHeader(
-                    title = if (area < 0) "Mandala 2027" else name(area),
-                    subtitle = "$finished dari ${list.size} tindakan selesai",
-                    progress = if (list.isEmpty()) 0f else finished / list.size.toFloat(),
-                    action = { TextButton(onClick = { back() }) { Text(if (area < 0) "Tutup" else "Kembali") } }
-                )
-                Text(
-                    if (area < 0) "Pilih area. Titik merah berarti ada prioritas."
-                    else "Ketuk tindakan untuk melingkarinya merah. Ketuk sekali lagi untuk menghapus lingkaran.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Box {
-                AnimatedContent(
-                    targetState = area,
-                    transitionSpec = { (fadeIn(tween(300)) + scaleIn(initialScale = 0.8f)) togetherWith fadeOut(tween(150)) },
-                    label = "grid"
-                ) { shown ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (row in 0..2) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (col in 0..2) {
-                                val p = row * 3 + col
-                                val i = if (p > 4) p - 1 else p
-                                val m = Modifier.weight(1f).aspectRatio(1f)
-                                if (p == 4) {
-                                    val title = if (shown < 0) data.optString("goal").ifBlank { "Resolusi" } else name(shown)
-                                    val icon = if (shown < 0) "\uD83C\uDFAF" else iconFor(title, areaIcons[shown])
-                                    Cell(title, 0f, true, m, icon = icon) { cell = -1 }
-                                } else if (shown < 0) {
-                                    val f = filled(i)
-                                    val pct = if (f.isEmpty()) 0f else f.count { data.optBoolean("d$i$it") } / f.size.toFloat()
-                                    val urgent = f.any { data.optBoolean("p$i$it") && !data.optBoolean("d$i$it") }
-                                    Cell(name(i), pct, false, m, icon = iconFor(name(i), areaIcons[i]), dot = urgent) { area = i; cell = -1 }
-                                } else {
-                                    val t = data.optString("t$shown$i")
-                                    val ok = t.isNotBlank() && data.optBoolean("d$shown$i")
-                                    val urgent = t.isNotBlank() && data.optBoolean("p$shown$i")
-                                    Cell(
-                                        t.ifBlank { "+" }, if (ok) 1f else 0f, false, m, done = ok,
-                                        circle = urgent && !ok, selected = cell == i,
-                                        icon = if (t.isBlank()) null else iconFor(t, iconFor(name(shown), areaIcons[shown]))
-                                    ) {
-                                        // Ketukan pertama melingkari, ketukan ulang pada kotak yang sama menghapus.
-                                        if (t.isNotBlank() && !ok) {
-                                            if (!urgent) put("p$shown$i", true)
-                                            else if (cell == i) put("p$shown$i", false)
-                                        }
-                                        cell = i
-                                    }
+    fun back() { focus.clearFocus(); area = -1; cell = -1 }
+    fun finishTyping() {
+        Sfx.tap(context)
+        focus.clearFocus()
+        cell = -1
+    }
+    BackHandler(enabled = area >= 0) { back() }
+
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        val list = (if (area < 0) (0..7).toList() else listOf(area)).flatMap { x -> filled(x).map { "$x$it" } }
+        val finished = list.count { data.optBoolean("d$it") }
+        MenuHeader(
+            title = if (area < 0) "Mandala 2027" else name(area),
+            subtitle = "$finished dari ${list.size} tindakan selesai",
+            progress = if (list.isEmpty()) 0f else finished / list.size.toFloat()
+        )
+        if (area >= 0) TextButton(onClick = { back() }) { Text("\u2039 Semua area") }
+        Text(
+            if (area < 0) "Ketuk area untuk mengisinya. Titik merah berarti ada prioritas."
+            else "Ketuk untuk memberi lingkaran prioritas. Ketuk sekali lagi untuk menghapusnya.",
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Crossfade(targetState = area, label = "grid") { shown ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (row in 0..2) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (col in 0..2) {
+                        val p = row * 3 + col
+                        val i = if (p > 4) p - 1 else p
+                        val m = Modifier.weight(1f).aspectRatio(1f)
+                        if (p == 4) {
+                            val title = if (shown < 0) data.optString("goal").ifBlank { "Resolusi" } else name(shown)
+                            val icon = if (shown < 0) "\uD83C\uDFAF" else iconFor(title, areaIcons[shown])
+                            Cell(title, 0f, true, m, icon = icon) { cell = -1 }
+                        } else if (shown < 0) {
+                            val f = filled(i)
+                            val pct = if (f.isEmpty()) 0f else f.count { data.optBoolean("d$i$it") } / f.size.toFloat()
+                            val urgent = f.any { data.optBoolean("p$i$it") && !data.optBoolean("d$i$it") }
+                            Cell(name(i), pct, false, m, icon = iconFor(name(i), areaIcons[i]), dot = urgent) { area = i; cell = -1 }
+                        } else {
+                            val t = data.optString("t$shown$i")
+                            val ok = t.isNotBlank() && data.optBoolean("d$shown$i")
+                            val urgent = t.isNotBlank() && data.optBoolean("p$shown$i")
+                            Cell(
+                                t.ifBlank { "+" }, if (ok) 1f else 0f, false, m, done = ok,
+                                circle = urgent && !ok, selected = cell == i,
+                                icon = if (t.isBlank()) null else iconFor(t, iconFor(name(shown), areaIcons[shown]))
+                            ) {
+                                // Ketukan pertama melingkari, ketukan ulang pada kotak yang sama menghapus.
+                                if (t.isNotBlank() && !ok) {
+                                    if (!urgent) put("p$shown$i", true)
+                                    else if (cell == i) put("p$shown$i", false)
                                 }
+                                cell = i
                             }
                         }
                     }
                 }
-                }
-                val key = when {
-                    area < 0 -> "goal"
-                    cell < 0 -> "n$area"
-                    else -> "t$area$cell"
-                }
+            }
+        }
+        val key = when {
+            area < 0 -> "goal"
+            cell < 0 -> "n$area"
+            else -> "t$area$cell"
+        }
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = if (area >= 0 && cell < 0) data.optString(key, areaNames[area]) else data.optString(key),
                     onValueChange = {
@@ -223,7 +209,6 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { finishTyping() })
                 )
-                Button(onClick = { finishTyping() }, modifier = Modifier.fillMaxWidth()) { Text("Selesai") }
                 if (area >= 0 && cell >= 0 && data.optString(key).isNotBlank()) {
                     val checked = data.optBoolean("d$area$cell")
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -236,8 +221,8 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                         Text(if (linked) "Sudah ada di Hari ini" else "Jadikan kebiasaan")
                     }
                 }
+                Button(onClick = { finishTyping() }, modifier = Modifier.fillMaxWidth()) { Text("Selesai") }
             }
-        }
         }
     }
 }
