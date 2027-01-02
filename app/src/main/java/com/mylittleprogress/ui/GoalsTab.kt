@@ -167,6 +167,7 @@ internal fun GoalsTab(
         // Liburan adalah kategori di dalam Wishlist.
         FloatingPill(listOf("Keinginan", "Liburan"), wishTab) { wishTab = it }
         if (wishTab == 0) WishlistList(
+            groupDone = true,
         wishes = wishes,
         onAdd = { adding = GoalStore.WISHLIST },
         onToggle = { i -> saveItems(GoalStore.WISHLIST, wishes.mapIndexed { j, w -> if (i == j) w.copy(done = !w.done) else w }) },
@@ -185,7 +186,8 @@ internal fun GoalsTab(
         emptyHint = "Belum ada tempat. Tulis tempat yang ingin kamu kunjungi.",
         doneLabel = "Sudah dikunjungi",
         openLabel = "Belum dikunjungi",
-        groupDone = true
+        groupDone = true,
+        openHeader = "Ingin dikunjungi"
         )
     } else Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
@@ -389,7 +391,8 @@ private fun WishlistList(
     emptyHint: String = "Belum ada wishlist. Tulis satu keinginanmu.",
     doneLabel: String = "Terwujud",
     openLabel: String = "Belum terwujud",
-    groupDone: Boolean = false
+    groupDone: Boolean = false,
+    openHeader: String = "Ingin diwujudkan"
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -418,7 +421,7 @@ private fun WishlistList(
                 val wish = wishes[i]
                 if (groupDone && (pos == 0 || wishes[order[pos - 1]].done != wish.done)) {
                     Text(
-                        if (wish.done) doneLabel else "Ingin dikunjungi",
+                        if (wish.done) doneLabel else openHeader,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = colors.onSurfaceVariant
