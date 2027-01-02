@@ -173,7 +173,10 @@ fun HabitScreen(vm: HabitViewModel) {
                 when (page) {
                     0 -> TodayTab(vm, Modifier.fillMaxSize())
                     1 -> ProgressPage(vm, Modifier.fillMaxSize(), openAchievementsTick)
-                    2 -> GoalsTab(Modifier.fillMaxSize())
+                    2 -> {
+                        val all by vm.habits.collectAsStateWithLifecycle()
+                        GoalsTab(Modifier.fillMaxSize(), all) { vm.addHabit(it, onAdded = {}) }
+                    }
                     else -> SettingsTab(vm, Modifier.fillMaxSize())
                 }
                 }

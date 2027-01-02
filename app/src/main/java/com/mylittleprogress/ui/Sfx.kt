@@ -90,6 +90,17 @@ internal object Sfx {
         scope.launch { play(app, if (done) check else uncheck) }
     }
 
+    private val tapSound: ShortArray by lazy {
+        val out = FloatArray(RATE / 10)
+        bell(out, 0f, 1046.5f, 0.09f, 40f)
+        pcm(out)
+    }
+
+    fun tap(context: Context) {
+        val app = context.applicationContext
+        scope.launch { play(app, tapSound) }
+    }
+
     private fun bell(out: FloatArray, start: Float, freq: Float, volume: Float, decay: Float) {
         val from = (start * RATE).toInt()
         for (i in from until out.size) {
