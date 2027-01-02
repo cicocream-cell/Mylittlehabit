@@ -7,6 +7,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,7 +18,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
-import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +72,13 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
     var cell by remember { mutableIntStateOf(-1) }
     fun name(a: Int) = data.optString("n$a", areaNames[a])
     fun back() { if (area >= 0) { area = -1; cell = -1 } else open = false }
+    val tiltScope = rememberCoroutineScope()
+    val tiltX = remember { Animatable(12f) }
+    val tiltY = remember { Animatable(0f) }
+    fun rest() {
+        tiltScope.launch { tiltX.animateTo(12f, spring(dampingRatio = 0.4f)) }
+        tiltScope.launch { tiltY.animateTo(0f, spring(dampingRatio = 0.4f)) }
+    }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(
@@ -76,6 +87,23 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
             ) {
                 TextButton(onClick = { back() }) { Text(if (area < 0) "Tutup" else "Kembali ke 8 area") }
                 Text(if (area < 0) "Mandala Resolusi 2027" else name(area), style = MaterialTheme.typography.headlineSmall)
+                Box(
+                    Modifier
+                        .pointerInput(Unit) {
+                            detectDragGestures(onDragEnd = { rest() }, onDragCancel = { rest() }) { change, drag ->
+                                change.consume()
+                                tiltScope.launch {
+                                    tiltX.snapTo((tiltX.value - drag.y / 8f).coerceIn(-30f, 35f))
+                                    tiltY.snapTo((tiltY.value + drag.x / 8f).coerceIn(-35f, 35f))
+                                }
+                            }
+                        }
+                        .graphicsLayer {
+                            rotationX = tiltX.value
+                            rotationY = tiltY.value
+                            cameraDistance = 10f * density
+                        }
+                ) {
                 AnimatedContent(
                     targetState = area,
                     transitionSpec = { (fadeIn(tween(300)) + scaleIn(initialScale = 0.8f)) togetherWith fadeOut(tween(150)) },
@@ -100,6 +128,7 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                             }
                         }
                     }
+                }
                 }
                 val key = when {
                     area < 0 -> "goal"
@@ -137,11 +166,21 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val burst = remember { Animatable(1f) }
+    val spin = remember { Animatable(0f) }
     val pressed by source.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.4f), label = "press")
     val fill by animateFloatAsState(progress, tween(700), label = "fill")
     Box(
-        modifier.scale(press).clip(MaterialTheme.shapes.medium)
+        modifier
+            .graphicsLayer {
+                scaleX = press
+                scaleY = press
+                rotationY = spin.value
+                cameraDistance = 12f * density
+                shadowElevation = (if (pressed) 2.dp else 10.dp).toPx()
+                shape = RoundedCornerShape(12.dp)
+            }
+            .clip(RoundedCornerShape(12.dp))
             .background(if (core) colors.primary else colors.surfaceVariant)
             .clickable(source, LocalIndication.current) {
                 Sfx.tap(context)
@@ -149,6 +188,11 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
                 scope.launch {
                     burst.snapTo(0f)
                     burst.animateTo(1f, tween(450))
+                }
+                scope.launch {
+                    spin.snapTo(0f)
+                    spin.animateTo(360f, tween(450))
+                    spin.snapTo(0f)
                 }
                 onClick()
             }
@@ -164,6 +208,8 @@ private fun Cell(text: String, progress: Float, core: Boolean, modifier: Modifie
         contentAlignment = Alignment.Center
     ) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(fill).background(colors.primary.copy(alpha = 0.3f)))
+        // Sisi bawah balok.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(6.dp).background(Color.Black.copy(alpha = 0.3f)))
         Text(
             text,
             Modifier.padding(6.dp),
