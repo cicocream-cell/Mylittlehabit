@@ -130,6 +130,7 @@ internal fun GoalsTab(
     }
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var wishTab by rememberSaveable { mutableIntStateOf(0) }
     var monthOffset by rememberSaveable { mutableIntStateOf(0) }
     var year by rememberSaveable { mutableIntStateOf(maxOf(2027, LocalDate.now().year)) }
     var editing by remember { mutableStateOf<Pair<String, Int>?>(null) }
@@ -163,27 +164,36 @@ internal fun GoalsTab(
     val canClaim = scores?.first?.qualifies == true && !claimed
 
     Column(modifier) {
-    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist", "Liburan"), tab) { tab = it }
-    if (tab == 2) WishlistList(
+    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist", "Mandala"), tab) { tab = it }
+    if (tab == 2) Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+        // Liburan adalah kategori di dalam Wishlist.
+        FloatingPill(listOf("Keinginan", "Liburan"), wishTab) { wishTab = it }
+        if (wishTab == 0) WishlistList(
         wishes = wishes,
         onAdd = { adding = GoalStore.WISHLIST },
         onToggle = { i -> saveItems(GoalStore.WISHLIST, wishes.mapIndexed { j, w -> if (i == j) w.copy(done = !w.done) else w }) },
         onEdit = { i -> editing = GoalStore.WISHLIST to i },
         onDelete = { i -> saveItems(GoalStore.WISHLIST, wishes.filterIndexed { j, _ -> i != j }) },
-        modifier = Modifier.weight(1f).padding(vertical = 8.dp)
-    ) else if (tab == 3) WishlistList(
+        modifier = Modifier.weight(1f)
+        )
+        else WishlistList(
         wishes = places,
         onAdd = { adding = GoalStore.PLACES },
         onToggle = { i -> saveItems(GoalStore.PLACES, places.mapIndexed { j, w -> if (i == j) w.copy(done = !w.done) else w }) },
         onEdit = { i -> editing = GoalStore.PLACES to i },
         onDelete = { i -> saveItems(GoalStore.PLACES, places.filterIndexed { j, _ -> i != j }) },
-        modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+        modifier = Modifier.weight(1f),
         title = "Tempat impian",
         emptyHint = "Belum ada tempat. Tulis tempat yang ingin kamu kunjungi.",
         doneLabel = "Sudah dikunjungi",
         openLabel = "Belum dikunjungi",
         groupDone = true
-    ) else Column(
+        )
+    } else if (tab == 3) Column(
+        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)
+    ) {
+        MandalaCard(habits, onMakeHabit)
+    } else Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -212,7 +222,6 @@ internal fun GoalsTab(
             TextButton(onClick = { if (tab == 0) monthOffset++ else year++ }) { Text("Berikutnya \u203A") }
         }
 
-        if (tab == 1) MandalaCard(habits, onMakeHabit)
         SectionTitle(if (tab == 0) "Target bulan ini" else "Target tahun ini") { adding = key }
         if (shown.isEmpty()) Hint("Belum ada target untuk $periodName.")
         shown.forEach { (i, goal) ->
