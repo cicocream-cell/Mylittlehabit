@@ -1,5 +1,6 @@
 package com.mylittleprogress.ui
 
+import androidx.compose.ui.text.style.TextAlign
 import android.content.Context
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
@@ -156,7 +157,7 @@ internal fun GoalsTab(
     val canClaim = scores?.first?.qualifies == true && !claimed
 
     Column(modifier) {
-    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist"), tab) { tab = it }
+    FloatingPill(listOf("Bulanan", "Tahunan", "Wishlist", "Mandala"), tab) { tab = it }
     if (tab == 2) WishlistList(
         wishes = wishes,
         onAdd = { adding = GoalStore.WISHLIST },
@@ -164,7 +165,7 @@ internal fun GoalsTab(
         onEdit = { i -> editing = GoalStore.WISHLIST to i },
         onDelete = { i -> saveItems(GoalStore.WISHLIST, wishes.filterIndexed { j, _ -> i != j }) },
         modifier = Modifier.weight(1f).padding(vertical = 8.dp)
-    ) else Column(
+    ) else if (tab == 3) MandalaPage(habits, onMakeHabit, Modifier.weight(1f)) else Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -180,20 +181,28 @@ internal fun GoalsTab(
         val done = shown.count { it.value.done }
 
         MenuHeader(
-            title = "Plan $periodName",
+            title = if (tab == 0) "Plan bulanan" else "Plan tahunan",
             subtitle = "$done dari ${shown.size} target tercapai",
             progress = if (shown.isEmpty()) 0f else done.toFloat() / shown.size
         )
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = { if (tab == 0) monthOffset-- else year-- }) { Text("\u2039 Sebelumnya") }
-            TextButton(onClick = { if (tab == 0) monthOffset++ else year++ }) { Text("Berikutnya \u203A") }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { if (tab == 0) monthOffset-- else year-- },
+                modifier = Modifier.semantics { contentDescription = "Sebelumnya" }
+            ) { Text("\u2039", style = MaterialTheme.typography.titleLarge) }
+            Text(
+                periodName,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            TextButton(
+                onClick = { if (tab == 0) monthOffset++ else year++ },
+                modifier = Modifier.semantics { contentDescription = "Berikutnya" }
+            ) { Text("\u203A", style = MaterialTheme.typography.titleLarge) }
         }
 
-        if (tab == 1) MandalaCard(habits, onMakeHabit)
         SectionTitle(if (tab == 0) "Target bulan ini" else "Target tahun ini") { adding = key }
         if (shown.isEmpty()) Hint("Belum ada target untuk $periodName.")
         shown.forEach { (i, goal) ->
@@ -365,8 +374,15 @@ private fun WishlistList(
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
-    Column(modifier) {
-        SectionTitle("Wishlist ${wishes.count { it.done }}/${wishes.size}", onAdd)
+    Column(modifier.verticalScroll(rememberScrollState())) {
+        val granted = wishes.count { it.done }
+        MenuHeader(
+            title = "Wishlist",
+            subtitle = "$granted dari ${wishes.size} keinginan terwujud",
+            progress = if (wishes.isEmpty()) 0f else granted.toFloat() / wishes.size
+        )
+        Spacer(Modifier.height(4.dp))
+        SectionTitle("Daftar keinginan", onAdd)
         if (wishes.isEmpty()) {
             Hint("Belum ada wishlist. Tulis satu keinginanmu.")
             return@Column
@@ -379,7 +395,7 @@ private fun WishlistList(
         Spacer(Modifier.height(6.dp))
         // Satu kolom: urutan 1, 2, 3 terbaca lurus ke bawah dan teks tidak terjepit.
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Lebar nomor ikut ukuran huruf, supaya "10." tidak terpotong ke baris bawah.
