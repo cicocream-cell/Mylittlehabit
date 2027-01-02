@@ -9,7 +9,11 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +87,12 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
         tiltScope.launch { tiltY.animateTo(0f, spring(dampingRatio = 0.4f)) }
     }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val focus = LocalFocusManager.current
+        fun finishTyping() {
+            Sfx.tap(context)
+            focus.clearFocus()
+            cell = -1
+        }
         Surface(Modifier.fillMaxSize()) {
             Column(
                 Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -167,14 +177,18 @@ internal fun MandalaCard(habits: List<HabitWithToday>, onMakeHabit: (String) -> 
                     value = if (area >= 0 && cell < 0) name(area) else data.optString(key),
                     onValueChange = { put(key, it.take(40)) },
                     label = { Text(if (area < 0) "Tujuan utama" else if (cell < 0) "Nama area" else "Tindakan kecil") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { finishTyping() })
                 )
+                Button(onClick = { finishTyping() }, modifier = Modifier.fillMaxWidth()) { Text("Selesai") }
                 if (area >= 0 && cell >= 0 && data.optString(key).isNotBlank()) {
                     val checked = data.optBoolean("d$area$cell")
-                    Button(
-                        onClick = { Sfx.tick(context, !checked); put("d$area$cell", !checked) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (checked) "Batalkan selesai" else "✓ Selesai") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked, { Sfx.tick(context, it); put("d$area$cell", it) })
+                        Text("Sudah dilakukan")
+                    }
                     val action = data.optString(key).trim()
                     val linked = habits.any { it.name == action }
                     OutlinedButton(enabled = !linked, onClick = { onMakeHabit(action) }, modifier = Modifier.fillMaxWidth()) {
